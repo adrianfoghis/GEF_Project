@@ -4,8 +4,8 @@ Driver Times 2 is a cooperative online arcade racer for PC. Two players share on
 goofy double-decker car: one player steers, the other controls the pedals.
 
 This repository is the Unity project for the game. It is currently at the start of
-Milestone 0 (online shared-vehicle spike). The only scene is a host/join connection
-test; there is no gameplay yet.
+Milestone 0 (online shared-vehicle spike). The scenes are spike tests for host/join
+and network object synchronization; there is no gameplay yet.
 
 ## Technology
 
@@ -48,19 +48,42 @@ test; there is no gameplay yet.
 1. Open the project in the Unity Editor.
 2. Wait for package restore and asset import to finish.
 3. Confirm the Console has no package or compilation errors.
-4. Open `Assets/Scenes/A03_HostJoin.unity` and press **Play**.
+4. Open `Assets/Scenes/A04_SyncTest.unity` and press **Play**.
+
+### Moving-cube sync test (A04)
+
+The A04 scene proves that a dynamically spawned network object is replicated from
+the host to every client. The host spawns one cube and moves it on an orbit; clients
+receive the pose through `NetworkTransform` with interpolation enabled.
+
+1. Open `Assets/Scenes/A04_SyncTest.unity` and press **Play**.
+2. Click **Host**. A cube appears in front of the camera and starts orbiting.
+3. Build the project once. `A04_SyncTest` is the first scene in the build list, so
+   every build opens the same scene.
+4. Launch two or three builds and click **Join** with `127.0.0.1` and UDP port `7777`.
+5. Confirm the cube is visible in every window, moves in the same direction, and
+   stays smooth rather than stepping between network ticks. Late joiners receive
+   the cube as soon as they connect.
+
+The cube is only spawned and moved by the host. Clients do not simulate it.
 
 ### Host/join connection test
 
 The A03 scene connects players directly by IP through Unity Transport. It does not
 need a Unity Cloud project or Relay.
 
-1. Click **Host**. The screen should show `Players: 1`.
-2. Build the project once (`File > Build Profiles` or `File > Build Settings`), then
+1. Open `Assets/Scenes/A03_HostJoin.unity` and press **Play**.
+2. Click **Host**. The screen should show `Players: 1`.
+3. Build the project once (`File > Build Profiles` or `File > Build Settings`), then
    launch three copies of the build.
-3. In each build, click **Join** with address `127.0.0.1` and UDP port `7777`.
-4. All four instances should show `Players: 4` and the same four client IDs.
-5. Click **Leave** in one instance and confirm the other three update to `Players: 3`.
+4. In each build, click **Join** with address `127.0.0.1` and UDP port `7777`.
+5. All four instances should show `Players: 4` and the same four client IDs.
+6. Click **Leave** in one instance and confirm the other three update to `Players: 3`.
+
+The build's first scene is `A04_SyncTest`, so build clients open the A04 scene even
+when an A03 editor hosts the session; the player count is still shared. For a
+build-hosted A03 test, temporarily drag `A03_HostJoin` to the top of the Build
+Settings scene list.
 
 Builds also accept startup arguments to skip the buttons:
 
