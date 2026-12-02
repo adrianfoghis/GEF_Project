@@ -54,7 +54,7 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
   - Done when: Choice and reasons are in the Decisions Log and the project is created with that version.
   - Depends: none
 
-- [ ] **T-A02 Set up repository and project structure** (S, MUST)
+- [x] **T-A02 Set up repository and project structure** (S, MUST) (done 2026-12-02, commit pending)
   - Goal: Unity project in git with a Unity-appropriate `.gitignore`, folders (`Scripts`, `Prefabs`, `Scenes`, `Art`, `Audio`, `UI`), and Git LFS rules for binary assets.
   - Done when: Project opens cleanly from a fresh clone and a README explains how to run it.
   - Depends: T-A01
