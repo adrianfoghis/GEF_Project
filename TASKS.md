@@ -48,7 +48,7 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
 
 ## 2. M0: Spike (online shared-vehicle proof)
 
-- [ ] **T-A01 Decide Unity version and networking solution** (M, MUST, SPIKE)
+- [x] **T-A01 Decide Unity version and networking solution** (M, MUST, SPIKE) (done 2026-12-02, commit pending)
   - Goal: Pick one Unity LTS version and one networking library.
   - Notes: Compare 2 to 3 options (for example Netcode for GameObjects, Mirror, Photon Fusion). Criteria: server-authoritative physics support, free tier, ease for solo dev, relay/NAT support.
   - Done when: Choice and reasons are in the Decisions Log and the project is created with that version.
@@ -382,7 +382,8 @@ Detachable car parts, vehicle splitting and team respawn after catastrophic dama
 
 | Date | Question | Decision | Reason | Revisit if |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-02 | Which Unity version? | Unity 6.3 LTS, pinned to 6000.3.12f1. | LTS is supported through December 2027, past the January 2027 deadline; the installed editor passed a clean batch-mode project open. Avoids a mid-project engine upgrade. | A later 6.3 LTS patch is required for a package fix or the project outlives 6.3 LTS. |
+| 2026-12-02 | Which networking solution? | Netcode for GameObjects (NGO) 2.14.0 with Unity Transport, player-host authoritative, plus Unity Relay through Multiplayer Services 2.5.0. | First-party Unity stack; free/MIT core; host-authoritative NetworkBehaviour/RPC model fits the shared car; Relay provides NAT traversal with a free tier of 50 average monthly CCU, enough for four-player tests. Mirror's core is free but needs extra relay/NAT infrastructure; Photon Fusion is proprietary, has a smaller free tier and a steeper authority learning curve. | Relay free-tier limits are exceeded, or host migration or dedicated servers become required. |
 
 ## 9. Issues and playtest notes
 
