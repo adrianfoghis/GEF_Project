@@ -4,6 +4,9 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/A03_HostJoin.unity
+    guid: 461f826c60cf4b8e88654f5a5411d662
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
