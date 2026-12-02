@@ -1,0 +1,413 @@
+# Driver Times 2: Task List
+
+Task file for the AI coding agent (OpenCode). Source: GDD working draft v0.5.
+Deadline: **January 15, 2027**. Solo developer. Engine: Unity. Online-only multiplayer.
+
+---
+
+## 1. Agent protocol (read this first)
+
+1. **Pick the next task.** Work top to bottom. Choose the first task that is `[ ]` (open) and whose `Depends` tasks are all `[x]`.
+2. **Read the task fully** (Goal, Done when, Notes) before touching code. If the GDD section is listed, reread it in `docs/GDD.md` (if present).
+3. **Work only on that task.** Do not start other tasks or add features that are not listed. Items in section 7 (Out of scope) are forbidden.
+4. **Verify "Done when."** Run the project, tests or editor checks that prove it. If a check needs real humans or several clients (tag `HUMAN`), implement everything you can, then mark the task `[~]` (needs human test) and write what the human must check.
+5. **Mark progress in this file** by editing the checkbox:
+   - `[ ]` open
+   - `[~]` implemented, waiting for human verification
+   - `[x]` done and verified. Append ` (done YYYY-MM-DD, commit abc1234)` to the task title line.
+   - `[!]` blocked. Add a `Blocked:` line with the reason and what is needed.
+6. **Commit** after each task: `T-XXX: short description`. Keep commits small. Commit this file together with the code.
+7. **Decisions.** When you pick a value or approach that the GDD leaves open, add a row to section 8 (Decisions Log). Use the suggested default if one is given.
+8. **Do not invent scope.** If something is ambiguous and not covered by a default, mark the task `[!]` and ask the developer.
+9. **Never delete tasks.** If a task becomes unnecessary, mark it `[x]` and note `Skipped: reason`.
+10. **Keep the build green.** Do not leave the project in a state that does not compile.
+
+### Conventions
+
+- **ID format:** `T-<Epic letter><number>`, for example `T-B03`.
+- **Size:** S = about half a day, M = about 1 day, L = about 2 days (agent-effort guide, not a limit).
+- **Priority:** MUST, SHOULD, COULD. Do all MUST tasks of a milestone before its SHOULD and COULD tasks.
+- **Tags:** `HUMAN` = needs a person or multiple clients to verify. `SPIKE` = time-boxed experiment, record the result in the Decisions Log.
+- **Network rule of thumb:** the server (host) is authoritative for vehicle physics, laps, resets, oil and results. Clients send inputs and render state.
+
+### Milestone and schedule overview
+
+| Milestone | Target dates | Result |
+|---|---|---|
+| M0 Spike | Nov 4 to Nov 17 | Two players control one car online |
+| M1 Core driving | Nov 18 to Nov 24 | Smooth shared car, independent cameras, four clients |
+| M2 Race loop | Nov 25 to Dec 8 | Start, three laps, finish, results |
+| M3 Recovery and failure | Dec 9 to Dec 15 | Reset, 2 s invulnerability, DNF |
+| M4 Chaos | Dec 16 to Dec 29 | Collisions, jumps, cracks, oil can |
+| M5 Lobby and polish | Dec 30 to Jan 5 | Friend lobby, art, UI, sound |
+| M6 Release candidate | Jan 6 to Jan 15 | Frozen, tested build and submission |
+
+If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cut M2.
+
+---
+
+## 2. M0: Spike (online shared-vehicle proof)
+
+- [ ] **T-A01 Decide Unity version and networking solution** (M, MUST, SPIKE)
+  - Goal: Pick one Unity LTS version and one networking library.
+  - Notes: Compare 2 to 3 options (for example Netcode for GameObjects, Mirror, Photon Fusion). Criteria: server-authoritative physics support, free tier, ease for solo dev, relay/NAT support.
+  - Done when: Choice and reasons are in the Decisions Log and the project is created with that version.
+  - Depends: none
+
+- [ ] **T-A02 Set up repository and project structure** (S, MUST)
+  - Goal: Unity project in git with a Unity-appropriate `.gitignore`, folders (`Scripts`, `Prefabs`, `Scenes`, `Art`, `Audio`, `UI`), and Git LFS rules for binary assets.
+  - Done when: Project opens cleanly from a fresh clone and a README explains how to run it.
+  - Depends: T-A01
+
+- [ ] **T-A03 Basic host/join connection** (M, MUST)
+  - Goal: One player hosts a session, others join (direct connection or relay as chosen).
+  - Done when: Four editor/build instances connect to one session and each sees the player count.
+  - Depends: T-A02
+  - Tags: HUMAN (multi-instance test)
+
+- [ ] **T-A04 Sync a test object across clients** (S, MUST)
+  - Goal: A moving cube replicated to all clients.
+  - Done when: Movement appears on all clients without obvious jitter.
+  - Depends: T-A03
+
+- [ ] **T-B01 Build placeholder car prefab** (M, MUST)
+  - Goal: Simple low-poly double-decker made of two stacked compact-car shapes with a Rigidbody and wheel colliders.
+  - Notes: Primitive shapes are fine. Art comes later.
+  - Done when: The car drives on a flat plane offline using one keyboard.
+  - Depends: T-A02
+  - GDD: sections 2, 4
+
+- [ ] **T-B02 Split input into Steering and Pedals roles** (M, MUST)
+  - Goal: Steering input (steer left/right) and Pedals input (accelerate, brake, reverse) are separate components, each owned by a different player.
+  - Done when: In offline test mode, two input sources control one car; neither role can affect the other's controls.
+  - Depends: T-B01
+  - GDD: sections 4, 6
+
+- [ ] **T-B03 Server-authoritative shared vehicle** (L, MUST, SPIKE)
+  - Goal: Steering player and Pedals player send inputs to the server. The server simulates the car and replicates its state.
+  - Done when: Two remote clients control one car online and the car moves correctly for both.
+  - Depends: T-A04, T-B02
+  - Notes: This is the highest-risk task. Time-box to 4 working days. Record outcome and any simplification in the Decisions Log.
+  - Tags: HUMAN, SPIKE
+
+- [ ] **T-B04 Spike go/no-go review** (S, MUST)
+  - Goal: Write a short result: latency feel, jitter, what must change.
+  - Done when: Decisions Log has an entry with "continue as is" or "simplify to X".
+  - Depends: T-B03
+  - Tags: HUMAN
+
+---
+
+## 3. M1: Core driving
+
+- [ ] **T-B05 Client-side smoothing and interpolation** (M, MUST)
+  - Goal: Remote clients interpolate vehicle state to hide jitter.
+  - Done when: Car motion looks smooth with 100 ms simulated latency.
+  - Depends: T-B04
+
+- [ ] **T-B06 Role assignment inside a session** (S, MUST)
+  - Goal: Server assigns each connected player a team (1 or 2) and a role (Steering or Pedals). Temporary: assign by join order.
+  - Done when: Four connected players are mapped to two cars, each with one Steering and one Pedals player.
+  - Depends: T-B03
+  - GDD: sections 4, 6
+
+- [ ] **T-B07 Second car and team spawning** (S, MUST)
+  - Goal: Two teams, two cars, spawn points.
+  - Done when: Both cars exist online and each is controlled by its own team.
+  - Depends: T-B06
+
+- [ ] **T-B08 Independent third-person camera per player** (M, MUST)
+  - Goal: Each player has their own follow camera, mouse-controlled viewpoint (orbit around the car).
+  - Done when: Both teammates can look in different directions at the same time on their own screens.
+  - Depends: T-B07
+  - GDD: sections 2, 12
+
+- [ ] **T-B09 Driving feel tuning pass** (M, SHOULD)
+  - Goal: Tune mass, suspension, grip, steering sensitivity so the car is goofy but controllable.
+  - Done when: A short test lap feels fun with two people.
+  - Depends: T-B08
+  - Tags: HUMAN
+
+- [ ] **T-B10 Four-client test and bug list** (S, MUST, HUMAN)
+  - Done when: Four players drive two cars at once and a bug list is added to the Issues section (section 9).
+  - Depends: T-B08
+
+---
+
+## 4. M2: Race loop
+
+- [ ] **T-C01 Greybox race track** (L, MUST)
+  - Goal: A closed circuit with walls or boundaries, enough length for three laps in about 2 to 4 minutes, no shortcuts.
+  - Done when: Cars can drive a full lap without leaving the track.
+  - Depends: T-B07
+  - GDD: section 5
+  - Notes: Make the track visually simple (greybox). No checkpoints visible to players.
+
+- [ ] **T-C02 Start/finish lap gate** (M, MUST)
+  - Goal: Server-side trigger that counts a lap only when crossed in the correct direction, with simple anti-cheat validation (must have passed enough of the track).
+  - Done when: Driving backward or reversing through the gate does not give a lap.
+  - Depends: T-C01
+  - GDD: section 5 (lap detection)
+  - Notes: Use an internal ordered set of invisible progress triggers if needed for validation. These are not player-facing checkpoints.
+
+- [ ] **T-C03 Three-lap counter and finish detection** (M, MUST)
+  - Goal: Track each team's lap count. First team to complete three laps wins.
+  - Done when: Race ends with correct winner; the second team's finish is also recorded.
+  - Depends: T-C02
+
+- [ ] **T-C04 Start grid and countdown** (M, MUST)
+  - Goal: Cars start on grid positions, controls locked during a 3-2-1-GO countdown, then unlocked.
+  - Done when: Both teams start together; nobody can move before GO.
+  - Depends: T-C01, T-B07
+  - Notes: GDD marks this TBD. Defaults: 2 grid slots, 3 s countdown. Log it.
+
+- [ ] **T-C05 Race state machine** (M, MUST)
+  - Goal: Server states: WaitingForPlayers, Countdown, Racing, Finished, Results.
+  - Done when: State changes replicate to all clients and the match can restart from the beginning.
+  - Depends: T-C03, T-C04
+
+- [ ] **T-C06 Race HUD** (M, MUST)
+  - Goal: Show lap (x/3), position (1st/2nd), role hint, and the countdown.
+  - Done when: HUD is correct on all four clients.
+  - Depends: T-C05
+
+- [ ] **T-C07 Results screen** (M, MUST)
+  - Goal: Final leaderboard with team, finishing order and a DNF slot (DNF logic comes in M3).
+  - Done when: Screen appears for all players after the race and offers "Back to lobby" or "Quit".
+  - Depends: T-C05
+  - GDD: section 5
+
+- [ ] **T-C08 Out-of-bounds recovery (simple)** (S, SHOULD)
+  - Goal: If a car leaves the track area, the server places it back on the track (reuses the reset logic later).
+  - Done when: Falling off the map does not break the race.
+  - Depends: T-C05
+  - Notes: GDD marks track boundary recovery TBD. Default: walls plus an out-of-bounds trigger that triggers a reset.
+
+- [ ] **T-C09 Full-race playtest** (M, MUST, HUMAN)
+  - Done when: Four humans finish a three-lap race from start to results, twice in a row, without restarting the app.
+  - Depends: T-C06, T-C07
+
+---
+
+## 5. M3: Recovery and failure
+
+- [ ] **T-D01 Detect flipped or stuck vehicle** (M, MUST)
+  - Goal: Server detects when the car is upside down, on its side or not moving for a set time.
+  - Done when: Flipping the car shows "Hold R to reset" on both teammates' HUDs; a car that rights itself clears the prompt.
+  - Depends: T-C05
+  - GDD: section 8
+  - Notes: If the car rights itself and is driveable, play continues with no reset.
+
+- [ ] **T-D02 Both-teammates hold-R reset request** (M, MUST)
+  - Goal: Each player holds R. The reset triggers only when both hold at the same time for the hold duration.
+  - Done when: One player holding R does nothing; both holding R triggers a reset.
+  - Depends: T-D01
+  - Notes: Default hold time 2 s. Show a progress bar per teammate. Log the choice.
+
+- [ ] **T-D03 Reset placement** (M, MUST)
+  - Goal: Server moves the car a few meters back along the track to a safe spot, upright, velocity cleared.
+  - Done when: After reset the car faces the correct direction and is not inside walls or another car.
+  - Depends: T-D02
+  - Notes: Use the last known good position on the track path, about 5 m behind. Log the safe-placement rule.
+
+- [ ] **T-D04 Two-second invulnerability** (S, MUST)
+  - Goal: After reset the car is invulnerable for 2 seconds, with a visible effect (flashing or tint).
+  - Done when: Invulnerability starts on reset and ends after 2 s on all clients.
+  - Depends: T-D03
+  - GDD: sections 4, 8
+  - Notes: GDD does not define what it protects against. Default: collision damage and oil effects. Log it.
+
+- [ ] **T-D05 Reset cooldown and abuse guard** (S, SHOULD)
+  - Goal: Prevent spamming reset to gain position.
+  - Done when: A second reset within the cooldown is refused with a message.
+  - Depends: T-D04
+  - Notes: Default cooldown 10 s. Resets must never move the car forward on the track.
+
+- [ ] **T-G01 Detect player and team disconnects** (M, MUST)
+  - Goal: Server knows when a player leaves and treats the team as disconnected if either teammate is gone.
+  - Done when: Killing one client's process produces a disconnect event on the server.
+  - Depends: T-C05
+  - GDD: sections 4, 5
+
+- [ ] **T-G02 In-race disconnect behavior** (M, MUST)
+  - Goal: Disconnected team's car is frozen (or removed) per the policy below and does not block the track.
+  - Done when: Race continues for the remaining team without errors.
+  - Depends: T-G01
+  - Notes: GDD marks this TBD. Suggested default: remove the car's collision and hide it after 5 s. Log it.
+
+- [ ] **T-G03 DNF ranking** (S, MUST)
+  - Goal: Disconnected team is ranked last and shown as DNF on the final results.
+  - Done when: Results screen shows the disconnected team last with "DNF".
+  - Depends: T-G02, T-C07
+  - GDD: sections 4, 5
+
+- [ ] **T-G04 Handle the last team standing** (S, SHOULD)
+  - Goal: If one team disconnects, the other team can still finish and win.
+  - Done when: Remaining team completes three laps and sees a correct result.
+  - Depends: T-G03
+
+- [ ] **T-D06 Reset and disconnect playtest** (S, MUST, HUMAN)
+  - Done when: Humans test flipping, resetting, and a client quitting mid-race. Bugs are logged.
+  - Depends: T-D04, T-G03
+
+---
+
+## 6. M4 to M6: Chaos, lobby, polish, release
+
+### M4: Chaos
+
+- [ ] **T-E01 Online car-to-car collision tuning** (L, MUST)
+  - Goal: Cars bump into each other with believable, fun reactions that stay consistent across clients.
+  - Done when: Repeated head-on and side collisions do not cause teleporting, explosions or desync.
+  - Depends: T-B09, T-D04
+  - GDD: sections 4, 9
+  - Notes: Clamp maximum impulse and angular velocity if needed to keep control.
+
+- [ ] **T-E02 Small jumps** (S, MUST)
+  - Goal: Ramps on the track that launch the car slightly.
+  - Done when: Cars land stably and sync correctly.
+  - Depends: T-C01, T-E01
+
+- [ ] **T-E03 Track cracks** (M, MUST)
+  - Goal: Cracks that disturb the car (for example, a bump or slowdown) when driven over.
+  - Done when: Cracks have a clear, readable look and a consistent effect on all clients.
+  - Depends: T-C01
+  - GDD: sections 4, 9
+
+- [ ] **T-E04 Collision damage affecting handling** (M, COULD)
+  - Goal: Heavy hits reduce handling (for example, pulling to one side) for a short time.
+  - Done when: Effect is visible, temporary and replicated.
+  - Depends: T-E01
+
+- [ ] **T-F01 Jerry can pickup** (M, SHOULD)
+  - Goal: Collectible can on the track. Driving into it gives the team one oil charge.
+  - Done when: Pickup disappears for everyone and the team's HUD shows the charge.
+  - Depends: T-C05
+  - Notes: Default respawn 15 s. Log it.
+
+- [ ] **T-F02 Shared one-can team inventory** (S, SHOULD)
+  - Goal: One shared slot per team, capacity one. Picking up another can while holding one does nothing.
+  - Done when: Both teammates see the same state at all times.
+  - Depends: T-F01
+  - GDD: section 7
+
+- [ ] **T-F03 Oil deployment input** (S, SHOULD)
+  - Goal: Either teammate presses one button to deploy.
+  - Done when: Either player can trigger deployment and the charge is consumed once.
+  - Depends: T-F02
+  - Notes: Default key: Space (or gamepad button). Log it.
+
+- [ ] **T-F04 Oil puddle spawn behind the car** (M, SHOULD)
+  - Goal: Server spawns a puddle trigger behind the deploying car.
+  - Done when: Puddle appears at the same place for all clients.
+  - Depends: T-F03
+  - Notes: Default size about 4 m wide, lifetime 8 s. Log it.
+
+- [ ] **T-F05 Oil effect on cars** (M, SHOULD)
+  - Goal: A car driving over oil loses grip (reduced steering and braking control).
+  - Done when: Effect is noticeable, temporary and not game-breaking.
+  - Depends: T-F04
+  - Notes: Decide whether the deploying team can be affected. Default: yes, after 1 s. Log it.
+
+- [ ] **T-F06 Oil edge cases** (S, COULD)
+  - Goal: Handle the deploying team resetting or disconnecting, and invulnerability.
+  - Done when: Oil persists until its lifetime ends and an invulnerable car ignores the oil effect.
+  - Depends: T-F05, T-D04, T-G02
+
+- [ ] **T-E05 Chaos playtest** (M, MUST, HUMAN)
+  - Done when: Playtest 1 completed with four players. Notes on fun and control are added to section 9.
+  - Depends: T-E01, T-E03
+
+### M5: Lobby and polish
+
+- [ ] **T-H01 Main menu and lobby UI** (M, SHOULD)
+  - Goal: Menu with Create Lobby, Join Lobby, Quit.
+  - Done when: Players can create and join a lobby and see who is inside.
+  - Depends: T-C05
+
+- [ ] **T-H02 Friend lobby role selection** (M, SHOULD)
+  - Goal: Lobby assigns teams, lets players choose Steering, Pedals or Random, and starts the race.
+  - Done when: Four players pick roles and the race starts with the right setup.
+  - Depends: T-H01, T-B06
+  - GDD: section 6
+
+- [ ] **T-H03 Quick Play with role preference** (L, COULD)
+  - Goal: Queue with Steering, Pedals or Random, and compatible-teammate matching.
+  - Done when: Four queued players form two teams that respect preferences when possible.
+  - Depends: T-H02
+  - Notes: Only if time allows. Fallback rule TBD. Default: after 20 s, assign remaining players Random.
+
+- [ ] **T-I01 Low-poly art pass for car and track** (L, SHOULD)
+  - Done when: Car, track, props and pickups use consistent low-poly style.
+  - Depends: T-E05
+
+- [ ] **T-I02 Sound effects and music** (M, COULD)
+  - Done when: Engine, collision, reset, countdown and oil sounds exist.
+  - Depends: T-E05
+
+- [ ] **T-I03 UI polish and controls screen** (M, SHOULD)
+  - Done when: Roles, inputs and reset instructions are shown before the race.
+  - Depends: T-H02
+
+### M6: Release candidate
+
+- [ ] **T-I04 Feature freeze (around Jan 6)** (S, MUST)
+  - Done when: Only bug fixes are made after this task is checked.
+  - Depends: T-E05
+
+- [ ] **T-I05 Bug-fix pass from playtests** (L, MUST)
+  - Done when: No known crash or desync that stops a race from finishing.
+  - Depends: T-I04
+
+- [ ] **T-I06 Playtest 2 and acceptance check** (M, MUST, HUMAN)
+  - Goal: Verify every item in section 10.
+  - Depends: T-I05
+
+- [ ] **T-I07 Build and package** (M, MUST)
+  - Done when: A Windows build runs from a clean machine and instructions are in the README.
+  - Depends: T-I05
+
+- [ ] **T-I08 Submission materials** (M, MUST)
+  - Done when: All artifacts required by the instructor are ready.
+  - Depends: T-I07
+  - Notes: Required artifacts are still unknown. Ask the developer.
+
+---
+
+## 7. Out of scope (do not implement)
+
+Detachable car parts, vehicle splitting and team respawn after catastrophic damage, XP and rewards, garage and upgrades, cosmetics, rank-based matchmaking, boost, tutorial, local (offline) multiplayer, lobbies larger than 2 teams (the 10-team maximum is a later goal), shortcuts and visible checkpoints.
+
+## 8. Decisions log
+
+| Date | Question | Decision | Reason | Revisit if |
+|---|---|---|---|---|
+| | | | | |
+
+## 9. Issues and playtest notes
+
+| ID | Found in | Description | Status |
+|---|---|---|---|
+| | | | |
+
+## 10. Prototype acceptance criteria (from GDD section 12)
+
+- [ ] Four remote players complete a race as two teams controlling two shared-input cars.
+- [ ] Steering and pedal responsibilities are separate and reliable.
+- [ ] A three-lap obstacle race can start and finish.
+- [ ] Reset requires both players and applies 2-second invulnerability.
+- [ ] Disconnected team appears last with DNF in final results.
+- [ ] Independent player cameras function.
+- [ ] Basic collisions work adequately online.
+- [ ] Oil pickup and shared activation work (if reached).
+- [ ] Playtests find the cooperation fun and the chaos sufficiently controllable.
+
+## 11. Risks and fallbacks
+
+| Risk | Warning sign | Fallback |
+|---|---|---|
+| Shared-vehicle sync | Jitter or input lag in M0 | Server-authoritative car, client smoothing, simpler physics |
+| Collision sync | Cars teleport on contact | Soften collisions or use simplified bump logic |
+| Reset and DNF consistency | Stuck or desynced cars | Server-side teleport to a fixed safe point |
+| Oil replication | Puddle appears in different places | Spawn on server as a simple trigger zone |
+| Scope and art creep | Days spent on models | Primitives until M5 |
