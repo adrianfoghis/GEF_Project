@@ -59,11 +59,19 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
   - Done when: Project opens cleanly from a fresh clone and a README explains how to run it.
   - Depends: T-A01
 
-- [ ] **T-A03 Basic host/join connection** (M, MUST)
+- [x] **T-A03 Basic host/join connection** (M, MUST) (done 2026-12-02, commit pending)
   - Goal: One player hosts a session, others join (direct connection or relay as chosen).
   - Done when: Four editor/build instances connect to one session and each sees the player count.
   - Depends: T-A02
   - Tags: HUMAN (multi-instance test)
+  - Verified 2026-12-02: editor host plus three standalone builds all showed `Players: 4`.
+  - Implemented: direct-IP host/join through Unity Transport. Open `Assets/Scenes/A03_HostJoin.unity`, press Play, then use the Host/Join buttons. No Relay or Unity Cloud account is needed.
+  - Repeatable test:
+    1. Open `Assets/Scenes/A03_HostJoin.unity`, press Play, and click **Host** (UDP port 7777). Confirm the screen shows `Players: 1`.
+    2. Build the project once, launch three copies, and click **Join** in each with address `127.0.0.1` and port `7777`. Alternatively launch each build with `-join 127.0.0.1 -port 7777`.
+    3. Confirm all four windows show `Players: 4` and the same four client IDs.
+    4. Click **Leave** in one client; confirm the count drops to 3 in the host and the two remaining clients.
+    5. Optional LAN check: host on one PC and join from another with the host's IPv4 address; allow UDP 7777 through the firewall.
 
 - [ ] **T-A04 Sync a test object across clients** (S, MUST)
   - Goal: A moving cube replicated to all clients.
@@ -384,6 +392,7 @@ Detachable car parts, vehicle splitting and team respawn after catastrophic dama
 |---|---|---|---|---|
 | 2026-12-02 | Which Unity version? | Unity 6.3 LTS, pinned to 6000.3.12f1. | LTS is supported through December 2027, past the January 2027 deadline; the installed editor passed a clean batch-mode project open. Avoids a mid-project engine upgrade. | A later 6.3 LTS patch is required for a package fix or the project outlives 6.3 LTS. |
 | 2026-12-02 | Which networking solution? | Netcode for GameObjects (NGO) 2.14.0 with Unity Transport, player-host authoritative, plus Unity Relay through Multiplayer Services 2.5.0. | First-party Unity stack; free/MIT core; host-authoritative NetworkBehaviour/RPC model fits the shared car; Relay provides NAT traversal with a free tier of 50 average monthly CCU, enough for four-player tests. Mirror's core is free but needs extra relay/NAT infrastructure; Photon Fusion is proprietary, has a smaller free tier and a steeper authority learning curve. | Relay free-tier limits are exceeded, or host migration or dedicated servers become required. |
+| 2026-12-02 | A03 connection path: Relay or direct IP? | Direct IP through Unity Transport for the A03 host/join spike. Relay remains the intended shipping path. | The project is not yet linked to Unity Cloud Services, so Relay cannot be configured or tested. Direct IP allows the required four-instance test now and uses the same transport that Relay will use later. | As soon as the Unity Cloud project is linked, or before M5 lobby work; then add Relay join codes and repeat the four-client test. |
 
 ## 9. Issues and playtest notes
 

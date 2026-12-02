@@ -4,14 +4,15 @@ Driver Times 2 is a cooperative online arcade racer for PC. Two players share on
 goofy double-decker car: one player steers, the other controls the pedals.
 
 This repository is the Unity project for the game. It is currently at the start of
-Milestone 0 (online shared-vehicle spike), so there is no gameplay scene yet.
+Milestone 0 (online shared-vehicle spike). The only scene is a host/join connection
+test; there is no gameplay yet.
 
 ## Technology
 
 - Unity 6.3 LTS, pinned to `6000.3.12f1`
 - Netcode for GameObjects `2.14.0`
 - Unity Transport `2.7.4`
-- Unity Multiplayer Services `2.5.0` (Relay)
+- Unity Multiplayer Services `2.5.0` (Relay, planned; not wired yet)
 - Git LFS for binary assets
 
 ## Requirements
@@ -44,14 +45,32 @@ Milestone 0 (online shared-vehicle spike), so there is no gameplay scene yet.
 
 ## Running the project
 
-The project currently opens to an empty scene because the first gameplay scene is
-added by the following milestone tasks. To verify the setup:
-
 1. Open the project in the Unity Editor.
 2. Wait for package restore and asset import to finish.
 3. Confirm the Console has no package or compilation errors.
-4. Once a gameplay scene is available, open it from `Assets/Scenes` and press
-   **Play**.
+4. Open `Assets/Scenes/A03_HostJoin.unity` and press **Play**.
+
+### Host/join connection test
+
+The A03 scene connects players directly by IP through Unity Transport. It does not
+need a Unity Cloud project or Relay.
+
+1. Click **Host**. The screen should show `Players: 1`.
+2. Build the project once (`File > Build Profiles` or `File > Build Settings`), then
+   launch three copies of the build.
+3. In each build, click **Join** with address `127.0.0.1` and UDP port `7777`.
+4. All four instances should show `Players: 4` and the same four client IDs.
+5. Click **Leave** in one instance and confirm the other three update to `Players: 3`.
+
+Builds also accept startup arguments to skip the buttons:
+
+```powershell
+DriverTimes2.exe -host -port 7777
+DriverTimes2.exe -join 127.0.0.1 -port 7777
+```
+
+For a LAN test, host on one PC and join from another using the host's IPv4 address,
+for example `-join 192.168.1.20`. Allow UDP port 7777 through the host's firewall.
 
 ## Repository layout
 
