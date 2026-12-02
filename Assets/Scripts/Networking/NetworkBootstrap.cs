@@ -18,6 +18,9 @@ namespace DriverTimes2.Networking
 
         public static NetworkBootstrap Instance { get; private set; }
 
+        [Tooltip("Network prefab list used by scenes that replicate spawned objects. Optional.")]
+        [SerializeField] private NetworkPrefabsList m_NetworkPrefabs;
+
         private NetworkManager m_NetworkManager;
         private UnityTransport m_Transport;
         private string m_Status = "Choose Host or Join.";
@@ -133,7 +136,7 @@ namespace DriverTimes2.Networking
             m_Transport = managerObject.AddComponent<UnityTransport>();
             m_NetworkManager = managerObject.AddComponent<NetworkManager>();
 
-            m_NetworkManager.NetworkConfig = new NetworkConfig
+            var config = new NetworkConfig
             {
                 NetworkTransport = m_Transport,
                 EnableSceneManagement = false,
@@ -141,6 +144,13 @@ namespace DriverTimes2.Networking
                 TickRate = 30,
                 EnableNetworkLogs = true,
             };
+
+            if (m_NetworkPrefabs != null)
+            {
+                config.Prefabs.NetworkPrefabsLists.Add(m_NetworkPrefabs);
+            }
+
+            m_NetworkManager.NetworkConfig = config;
 
             m_NetworkManager.OnClientConnectedCallback += HandleClientConnected;
             m_NetworkManager.OnClientDisconnectCallback += HandleClientDisconnected;

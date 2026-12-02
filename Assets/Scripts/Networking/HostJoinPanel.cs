@@ -136,7 +136,7 @@ namespace DriverTimes2.Networking
             CreateLabel(panel.transform, "Driver Times 2 - Host / Join", 28, FontStyle.Bold, s_TextColor, 40f);
             CreateLabel(
                 panel.transform,
-                "A03 connection spike: one player hosts, others join, everyone sees the player count.",
+                "Milestone 0 spike: one player hosts, others join, and every instance shares the session.",
                 15,
                 FontStyle.Normal,
                 s_MutedColor,

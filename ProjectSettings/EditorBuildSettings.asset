@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/A04_SyncTest.unity
+    guid: 74a24398b497415ea56dbd4d6428d9dc
+  - enabled: 1
     path: Assets/Scenes/A03_HostJoin.unity
     guid: 461f826c60cf4b8e88654f5a5411d662
   m_configObjects: {}
