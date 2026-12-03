@@ -97,11 +97,19 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
     3. Confirm the car accelerates, steers, brakes, reverses, and stays upright at normal speeds on the flat plane.
   - Awaiting human check: batch-mode structural and automated physics drive checks pass (57 m forward in 6 s, upright), but the keyboard controls still need one manual Play-mode run.
 
-- [ ] **T-B02 Split input into Steering and Pedals roles** (M, MUST)
+- [x] **T-B02 Split input into Steering and Pedals roles** (M, MUST) (done 2026-12-03, commit pending)
   - Goal: Steering input (steer left/right) and Pedals input (accelerate, brake, reverse) are separate components, each owned by a different player.
   - Done when: In offline test mode, two input sources control one car; neither role can affect the other's controls.
   - Depends: T-B01
   - GDD: sections 4, 6
+  - Implemented 2026-12-03: `SteeringInput` owns only the `Horizontal` axis; `PedalsInput` owns only the `Vertical` axis and the Space handbrake. `PlaceholderCarController` references both role components and no longer reads `Input` itself. `Assets/Scenes/B02_SplitRoles.unity` adds a live per-role overlay and is registered in the build settings.
+  - Repeatable test:
+    1. Open `Assets/Scenes/B02_SplitRoles.unity` and press Play.
+    2. Player 1 holds A/D or left/right; confirm only the steering line changes and the car turns.
+    3. Player 2 holds W/S or up/down and Space; confirm only the throttle/handbrake lines change and the car drives or brakes without steering.
+    4. Hold both roles' keys together; the car should steer and drive at the same time.
+  - Automated check 2026-12-03: batch-mode prefab and scene wiring passed, and controller isolation passed (steering changes the steer angle with zero motor/brake torque; throttle changes rear motor torque with zero steer; handbrake brakes with zero steer).
+  - Verified 2026-12-03: manual Play-mode run passed; the two keyboard roles drive the same car and each overlay line responds only to its own keys. Batch-mode structural and controller-isolation checks also passed.
 
 - [ ] **T-B03 Server-authoritative shared vehicle** (L, MUST, SPIKE)
   - Goal: Steering player and Pedals player send inputs to the server. The server simulates the car and replicates its state.
@@ -407,6 +415,7 @@ Detachable car parts, vehicle splitting and team respawn after catastrophic dama
 | 2026-12-02 | A03 connection path: Relay or direct IP? | Direct IP through Unity Transport for the A03 host/join spike. Relay remains the intended shipping path. | The project is not yet linked to Unity Cloud Services, so Relay cannot be configured or tested. Direct IP allows the required four-instance test now and uses the same transport that Relay will use later. | As soon as the Unity Cloud project is linked, or before M5 lobby work; then add Relay join codes and repeat the four-client test. |
 | 2026-12-02 | How should A04 replicate the moving test object? | A server-authoritative `NetworkTransform` on a dynamically spawned `A04TestCube` prefab, with interpolation enabled and the prefab registered in the default network prefab list. | Uses the same spawn path and transform synchronization the car will use, without custom serialization. Interpolation removes tick stepping, and a real prefab avoids NGO's runtime-generated prefab-hash limitation. | Vehicle physics needs custom state sync, or `NetworkTransform` jitter is still obvious at higher latency. |
 | 2026-12-03 | B01 placeholder car shape and offline controls? | Two stacked primitive compact-car forms (lower red body/cabin, upper blue body/cabin) on four WheelColliders; W/S accelerate and brake/reverse, A/D steer, Space handbrake. | Uses only primitives as allowed by the task and proves the full car assembly can be driven before B02 splits input into separate roles. Standard keyboard mapping keeps the manual test obvious. | The car proportions or control mapping change during B02/B09 tuning. |
+| 2026-12-03 | B02 offline split-role key mapping? | Steering reads the `Horizontal` axis (A/D, left/right arrows, gamepad X); Pedals reads the `Vertical` axis (W/S, up/down arrows, gamepad Y) plus Space for handbrake. | Reuses the existing Input Manager axes so the split needs no new input setup, and the axes are disjoint so one role cannot change the other role's value. | Roles move to per-player gamepads or the new Input System in B06/B09. |
 
 ## 9. Issues and playtest notes
 

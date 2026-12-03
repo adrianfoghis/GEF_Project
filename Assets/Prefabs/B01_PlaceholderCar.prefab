@@ -1809,6 +1809,8 @@ GameObject:
   - component: {fileID: 8448661650123921255}
   - component: {fileID: 2218094145202809517}
   - component: {fileID: 860205635747356481}
+  - component: {fileID: 5510293477123456781}
+  - component: {fileID: 5510293477123456782}
   m_Layer: 0
   m_Name: B01_PlaceholderCar
   m_TagString: Untagged
@@ -1880,6 +1882,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f7c4c9225ae71694fa64f14d947f8fa1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DriverTimes2.Vehicles.PlaceholderCarController
+  m_SteeringInput: {fileID: 5510293477123456781}
+  m_PedalsInput: {fileID: 5510293477123456782}
   m_FrontLeftWheel: {fileID: 4580876442082658165}
   m_FrontRightWheel: {fileID: 7963254057594871743}
   m_RearLeftWheel: {fileID: 495768796239091364}
@@ -1897,6 +1901,34 @@ MonoBehaviour:
   m_AntiRollForce: 7000
   m_Downforce: 1.5
   m_CenterOfMass: {x: 0, y: 0.45, z: 0}
+--- !u!114 &5510293477123456781
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8200351524277261176}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb16f669caba420996c84663dad60910, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DriverTimes2.Vehicles.SteeringInput
+  m_AxisName: Horizontal
+  m_UseRawInput: 0
+--- !u!114 &5510293477123456782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8200351524277261176}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d19715544f90432ebf1a8d0733d2447f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DriverTimes2.Vehicles.PedalsInput
+  m_ThrottleAxisName: Vertical
+  m_HandbrakeKey: 32
 --- !u!1 &8990557279709357649
 GameObject:
   m_ObjectHideFlags: 0

@@ -3,13 +3,20 @@ using UnityEngine;
 namespace DriverTimes2.Vehicles
 {
     /// <summary>
-    /// B01 offline placeholder: drives the double-decker car with one keyboard.
-    /// Steering and pedal roles are split into separate components in B02.
+    /// Drives the double-decker car from two separate role inputs. Steering comes
+    /// only from <see cref="SteeringInput"/>; throttle, brake, reverse and handbrake
+    /// come only from <see cref="PedalsInput"/>.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Rigidbody))]
+    [RequireComponent(typeof(SteeringInput))]
+    [RequireComponent(typeof(PedalsInput))]
     public sealed class PlaceholderCarController : MonoBehaviour
     {
+        [Header("Role inputs")]
+        [SerializeField] private SteeringInput m_SteeringInput;
+        [SerializeField] private PedalsInput m_PedalsInput;
+
         [Header("Wheel colliders")]
         [SerializeField] private WheelCollider m_FrontLeftWheel;
         [SerializeField] private WheelCollider m_FrontRightWheel;
@@ -34,9 +41,6 @@ namespace DriverTimes2.Vehicles
         [SerializeField] private Vector3 m_CenterOfMass = new Vector3(0f, 0.45f, 0f);
 
         private Rigidbody m_Rigidbody;
-        private float m_Throttle;
-        private float m_Steering;
-        private bool m_Handbrake;
 
         /// <summary>Signed speed along the car's forward axis in km/h.</summary>
         public float SpeedKph
@@ -58,13 +62,18 @@ namespace DriverTimes2.Vehicles
 
             // The placeholder body is tall, so keep the mass low to reduce rollovers.
             m_Rigidbody.centerOfMass = m_CenterOfMass;
-        }
 
-        private void Update()
-        {
-            m_Throttle = Input.GetAxisRaw("Vertical");
-            m_Steering = Input.GetAxis("Horizontal");
-            m_Handbrake = Input.GetKey(KeyCode.Space);
+            // Serialized references are wired in the prefab; fall back to the local
+            // components so a hand-built car still gets both required roles.
+            if (m_SteeringInput == null)
+            {
+                m_SteeringInput = GetComponent<SteeringInput>();
+            }
+
+            if (m_PedalsInput == null)
+            {
+                m_PedalsInput = GetComponent<PedalsInput>();
+            }
         }
 
         private void FixedUpdate()
@@ -74,8 +83,12 @@ namespace DriverTimes2.Vehicles
                 return;
             }
 
+            float steering = m_SteeringInput.Steering;
+            float throttle = m_PedalsInput.Throttle;
+            bool handbrake = m_PedalsInput.Handbrake;
+
             float forwardSpeed = Vector3.Dot(m_Rigidbody.linearVelocity, transform.forward);
-            float driveInput = m_Handbrake ? 0f : m_Throttle;
+            float driveInput = handbrake ? 0f : throttle;
             float brakeTorque = 0f;
             float motorTorque = 0f;
 
@@ -102,13 +115,13 @@ namespace DriverTimes2.Vehicles
                 }
             }
 
-            if (m_Handbrake)
+            if (handbrake)
             {
                 brakeTorque = m_BrakeTorque;
             }
 
             ApplyDrive(motorTorque, brakeTorque);
-            ApplySteering(forwardSpeed);
+            ApplySteering(forwardSpeed, steering);
             ApplyDownforce(forwardSpeed);
             ApplyAntiRoll(m_FrontLeftWheel, m_FrontRightWheel);
             ApplyAntiRoll(m_RearLeftWheel, m_RearRightWheel);
@@ -140,10 +153,10 @@ namespace DriverTimes2.Vehicles
             m_RearRightWheel.brakeTorque = brakeTorque;
         }
 
-        private void ApplySteering(float forwardSpeed)
+        private void ApplySteering(float forwardSpeed, float steering)
         {
             float speedBlend = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / m_MaxForwardSpeed);
-            float steerAngle = m_MaxSteerAngle * (1f - m_HighSpeedSteerReduction * speedBlend) * m_Steering;
+            float steerAngle = m_MaxSteerAngle * (1f - m_HighSpeedSteerReduction * speedBlend) * steering;
 
             m_FrontLeftWheel.steerAngle = steerAngle;
             m_FrontRightWheel.steerAngle = steerAngle;
@@ -197,7 +210,16 @@ namespace DriverTimes2.Vehicles
                 m_RearLeftWheel != null &&
                 m_RearRightWheel != null)
             {
-                return true;
+                if (m_SteeringInput != null && m_PedalsInput != null)
+                {
+                    return true;
+                }
+
+                Debug.LogError(
+                    "PlaceholderCarController needs both a SteeringInput and a PedalsInput component.",
+                    this);
+                enabled = false;
+                return false;
             }
 
             Debug.LogError("PlaceholderCarController is missing wheel collider references.", this);
