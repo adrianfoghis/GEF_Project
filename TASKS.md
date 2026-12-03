@@ -84,12 +84,18 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
     3. Confirm the cube exists in every window, moves in the same direction, and looks smooth. Join late to confirm the cube is spawned for the new client.
   - Verified 2026-12-02: host plus two or three build clients all showed the cube moving in sync without obvious jitter; late join also received the cube.
 
-- [ ] **T-B01 Build placeholder car prefab** (M, MUST)
+- [~] **T-B01 Build placeholder car prefab** (M, MUST)
   - Goal: Simple low-poly double-decker made of two stacked compact-car shapes with a Rigidbody and wheel colliders.
   - Notes: Primitive shapes are fine. Art comes later.
   - Done when: The car drives on a flat plane offline using one keyboard.
   - Depends: T-A02
   - GDD: sections 2, 4
+  - Implemented 2026-12-03: `Assets/Prefabs/B01_PlaceholderCar.prefab` is a two-car stack of primitive boxes with a Rigidbody, four WheelColliders, anti-roll and a low center of mass. `PlaceholderCarController` reads one keyboard; `CarFollowCamera` follows the car. `Assets/Scenes/B01_PlaceholderCar.unity` adds the car to a flat plane and is registered in the build settings.
+  - Repeatable test:
+    1. Open `Assets/Scenes/B01_PlaceholderCar.unity` and press Play.
+    2. Drive with W (accelerate), S (brake then reverse), A/D (steer) and Space (handbrake).
+    3. Confirm the car accelerates, steers, brakes, reverses, and stays upright at normal speeds on the flat plane.
+  - Awaiting human check: batch-mode structural and automated physics drive checks pass (57 m forward in 6 s, upright), but the keyboard controls still need one manual Play-mode run.
 
 - [ ] **T-B02 Split input into Steering and Pedals roles** (M, MUST)
   - Goal: Steering input (steer left/right) and Pedals input (accelerate, brake, reverse) are separate components, each owned by a different player.
@@ -400,6 +406,7 @@ Detachable car parts, vehicle splitting and team respawn after catastrophic dama
 | 2026-12-02 | Which networking solution? | Netcode for GameObjects (NGO) 2.14.0 with Unity Transport, player-host authoritative, plus Unity Relay through Multiplayer Services 2.5.0. | First-party Unity stack; free/MIT core; host-authoritative NetworkBehaviour/RPC model fits the shared car; Relay provides NAT traversal with a free tier of 50 average monthly CCU, enough for four-player tests. Mirror's core is free but needs extra relay/NAT infrastructure; Photon Fusion is proprietary, has a smaller free tier and a steeper authority learning curve. | Relay free-tier limits are exceeded, or host migration or dedicated servers become required. |
 | 2026-12-02 | A03 connection path: Relay or direct IP? | Direct IP through Unity Transport for the A03 host/join spike. Relay remains the intended shipping path. | The project is not yet linked to Unity Cloud Services, so Relay cannot be configured or tested. Direct IP allows the required four-instance test now and uses the same transport that Relay will use later. | As soon as the Unity Cloud project is linked, or before M5 lobby work; then add Relay join codes and repeat the four-client test. |
 | 2026-12-02 | How should A04 replicate the moving test object? | A server-authoritative `NetworkTransform` on a dynamically spawned `A04TestCube` prefab, with interpolation enabled and the prefab registered in the default network prefab list. | Uses the same spawn path and transform synchronization the car will use, without custom serialization. Interpolation removes tick stepping, and a real prefab avoids NGO's runtime-generated prefab-hash limitation. | Vehicle physics needs custom state sync, or `NetworkTransform` jitter is still obvious at higher latency. |
+| 2026-12-03 | B01 placeholder car shape and offline controls? | Two stacked primitive compact-car forms (lower red body/cabin, upper blue body/cabin) on four WheelColliders; W/S accelerate and brake/reverse, A/D steer, Space handbrake. | Uses only primitives as allowed by the task and proves the full car assembly can be driven before B02 splits input into separate roles. Standard keyboard mapping keeps the manual test obvious. | The car proportions or control mapping change during B02/B09 tuning. |
 
 ## 9. Issues and playtest notes
 

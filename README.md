@@ -4,8 +4,9 @@ Driver Times 2 is a cooperative online arcade racer for PC. Two players share on
 goofy double-decker car: one player steers, the other controls the pedals.
 
 This repository is the Unity project for the game. It is currently at the start of
-Milestone 0 (online shared-vehicle spike). The scenes are spike tests for host/join
-and network object synchronization; there is no gameplay yet.
+Milestone 0 (online shared-vehicle spike). The scenes are spike tests for host/join,
+network object synchronization, and the offline placeholder car; there is no race
+loop yet.
 
 ## Technology
 
@@ -49,6 +50,23 @@ and network object synchronization; there is no gameplay yet.
 2. Wait for package restore and asset import to finish.
 3. Confirm the Console has no package or compilation errors.
 4. Open `Assets/Scenes/A04_SyncTest.unity` and press **Play**.
+
+### Placeholder car (B01)
+
+The B01 scene tests the offline placeholder car: two stacked primitive compact-car
+shapes with a Rigidbody, four wheel colliders, anti-roll bars and a follow camera.
+It is not networked yet; B02 splits the controls into separate Steering and Pedals
+roles.
+
+1. Open `Assets/Scenes/B01_PlaceholderCar.unity` and press **Play**.
+2. Drive on the flat plane with one keyboard:
+   - **W** accelerate
+   - **S** brake, then reverse
+   - **A / D** steer
+   - **Space** handbrake
+
+The car uses the old Input Manager (`Horizontal` and `Vertical` axes), so the arrow
+keys work as well as WASD.
 
 ### Moving-cube sync test (A04)
 
