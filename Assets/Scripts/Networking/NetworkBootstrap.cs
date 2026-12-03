@@ -24,6 +24,7 @@ namespace DriverTimes2.Networking
         private NetworkManager m_NetworkManager;
         private UnityTransport m_Transport;
         private string m_Status = "Choose Host or Join.";
+        private string m_RequestedRole = string.Empty;
         private bool m_IsLeaving;
 
         public event Action StatusChanged;
@@ -31,6 +32,12 @@ namespace DriverTimes2.Networking
         public NetworkManager NetworkManager => m_NetworkManager;
         public UnityTransport Transport => m_Transport;
         public string Status => m_Status;
+
+        /// <summary>
+        /// Optional -role steering|pedals argument for automated B03 clients.
+        /// Empty when the player should choose a role in the on-screen panel.
+        /// </summary>
+        public string RequestedRole => m_RequestedRole;
 
         public bool IsRunning =>
             m_NetworkManager != null &&
@@ -103,6 +110,12 @@ namespace DriverTimes2.Networking
                         {
                             port = parsedPort;
                             i++;
+                        }
+                        break;
+                    case "-role":
+                        if (i + 1 < args.Length && !args[i + 1].StartsWith("-"))
+                        {
+                            m_RequestedRole = args[++i].Trim();
                         }
                         break;
                 }

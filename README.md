@@ -84,6 +84,37 @@ both and no longer reads `Input` itself.
    handbrake values change; the steering value and front wheel angle stay at zero.
 5. With both players acting together the car accelerates, brakes, reverses and turns.
 
+### Server-authoritative shared car (B03)
+
+B03 is the online shared-vehicle proof. The host simulates the existing placeholder
+car; the steering player and the pedals player send only their own inputs to the
+server, and every client renders the server's replicated pose and wheel state. The
+host ignores input from any client that does not own the matching role.
+
+1. Open `Assets/Scenes/B03_SharedVehicle.unity`.
+2. Build the project once. `B03_SharedVehicle` is in the build list; before building,
+   drag it to the top of the Build Settings scene list (the same workflow as the A03
+   test) so the builds open it.
+3. Launch three builds. In one window click **Host** and do not take a role, so both
+   controllers are remote clients. In the other two windows click **Join** with
+   `127.0.0.1` and UDP port `7777`.
+4. In one client click **Take Steering**; in the other click **Take Pedals**.
+5. Confirm all three windows show the same car. The steering client's A/D (or
+   left/right arrows) turns the car. The pedals client's W/S (or up/down arrows)
+   drives, brakes and reverses, and Space applies the handbrake. Hold both roles at
+   once to confirm the car steers while accelerating.
+6. Check each panel: **Steering** and **Pedals** name the owning client, and
+   **Status** confirms the role you took. The host (which took no role) is refused
+   if it tries to take an already-held role.
+
+Builds can claim a role at startup after joining:
+
+```powershell
+DriverTimes2.exe -host
+DriverTimes2.exe -join 127.0.0.1 -role steering
+DriverTimes2.exe -join 127.0.0.1 -role pedals
+```
+
 ### Moving-cube sync test (A04)
 
 The A04 scene proves that a dynamically spawned network object is replicated from
