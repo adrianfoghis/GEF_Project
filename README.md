@@ -106,6 +106,9 @@ host ignores input from any client that does not own the matching role.
 6. Check each panel: **Steering** and **Pedals** name the owning client, and
    **Status** confirms the role you took. The host (which took no role) is refused
    if it tries to take an already-held role.
+7. The panel reports the transport **RTT** and a smoothed **jitter** value on
+   clients; the host lists each remote client's RTT. Record these numbers for the
+   B04 spike review.
 
 Builds can claim a role at startup after joining:
 

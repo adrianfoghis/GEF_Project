@@ -1,4 +1,6 @@
+using System.Text;
 using DriverTimes2.Networking;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace DriverTimes2.Vehicles
@@ -12,6 +14,8 @@ namespace DriverTimes2.Vehicles
     public sealed class SharedCarHud : MonoBehaviour
     {
         private const float InputSendInterval = 1f / 30f;
+        private const float StatsSampleInterval = 0.5f;
+        private const float JitterSmoothing = 0.2f;
 
         private NetworkBootstrap m_Bootstrap;
         private SharedCarNetworkController m_Car;
@@ -19,6 +23,11 @@ namespace DriverTimes2.Vehicles
         private bool m_HasPendingRole;
         private bool m_CommandLineRoleApplied;
         private float m_NextInputSendTime;
+        private float m_NextStatsSampleTime;
+        private float m_MeasuredRttMs;
+        private float m_MeasuredJitterMs;
+        private float m_LastRttSampleMs = -1f;
+        private bool m_HasJitterSample;
 
         private GUIStyle m_TitleStyle;
         private GUIStyle m_RoleStyle;
@@ -31,11 +40,14 @@ namespace DriverTimes2.Vehicles
 
             if (m_Bootstrap == null || !m_Bootstrap.IsRunning)
             {
+                ResetNetworkStats();
                 m_Car = null;
                 m_HasPendingRole = false;
                 m_CommandLineRoleApplied = false;
                 return;
             }
+
+            UpdateNetworkStats();
 
             if (m_Car == null)
             {
@@ -83,12 +95,86 @@ namespace DriverTimes2.Vehicles
             }
         }
 
+        /// <summary>
+        /// Samples the transport round-trip time on remote clients and derives a
+        /// smoothed jitter figure. The host reads each client's RTT directly
+        /// because its own transport RTT is always zero.
+        /// </summary>
+        private void UpdateNetworkStats()
+        {
+            NetworkManager manager = m_Bootstrap.NetworkManager;
+            if (manager == null || manager.IsServer || Time.unscaledTime < m_NextStatsSampleTime)
+            {
+                return;
+            }
+
+            NetworkTransport transport = manager.NetworkConfig.NetworkTransport;
+            if (transport == null)
+            {
+                return;
+            }
+
+            m_NextStatsSampleTime = Time.unscaledTime + StatsSampleInterval;
+
+            float rttMs = transport.GetCurrentRtt(NetworkManager.ServerClientId);
+            if (m_LastRttSampleMs >= 0f)
+            {
+                float deltaMs = Mathf.Abs(rttMs - m_LastRttSampleMs);
+                m_MeasuredJitterMs = m_HasJitterSample
+                    ? Mathf.Lerp(m_MeasuredJitterMs, deltaMs, JitterSmoothing)
+                    : deltaMs;
+                m_HasJitterSample = true;
+            }
+
+            m_LastRttSampleMs = rttMs;
+            m_MeasuredRttMs = rttMs;
+        }
+
+        private void ResetNetworkStats()
+        {
+            m_NextStatsSampleTime = 0f;
+            m_MeasuredRttMs = 0f;
+            m_MeasuredJitterMs = 0f;
+            m_LastRttSampleMs = -1f;
+            m_HasJitterSample = false;
+        }
+
+        private string BuildHostRttSummary()
+        {
+            NetworkManager manager = m_Bootstrap.NetworkManager;
+            NetworkTransport transport = manager != null ? manager.NetworkConfig.NetworkTransport : null;
+            if (manager == null || transport == null)
+            {
+                return "RTT: unavailable";
+            }
+
+            var summary = new StringBuilder();
+            foreach (ulong clientId in manager.ConnectedClientsIds)
+            {
+                if (clientId == manager.LocalClientId)
+                {
+                    continue;
+                }
+
+                if (summary.Length > 0)
+                {
+                    summary.Append(", ");
+                }
+
+                summary.Append($"client {clientId} {transport.GetCurrentRtt(clientId)} ms");
+            }
+
+            return summary.Length == 0
+                ? "RTT: no remote clients yet"
+                : $"RTT (host view): {summary}";
+        }
+
         private void OnGUI()
         {
             EnsureStyles();
 
             const float width = 470f;
-            var panelRect = new Rect(Screen.width - width - 16f, 16f, width, 390f);
+            var panelRect = new Rect(Screen.width - width - 16f, 16f, width, 430f);
             GUI.Box(panelRect, GUIContent.none, GUI.skin.box);
 
             GUILayout.BeginArea(new Rect(panelRect.x + 16f, panelRect.y + 12f, panelRect.width - 32f, panelRect.height - 24f));
@@ -111,6 +197,7 @@ namespace DriverTimes2.Vehicles
             }
 
             ulong localClientId = m_Bootstrap.NetworkManager.LocalClientId;
+            bool isServer = m_Bootstrap.NetworkManager.IsServer;
             GUILayout.Label($"LOCAL CLIENT {localClientId} - {RoleName(m_Car.LocalRole)}", m_RoleStyle);
             GUILayout.Label($"Steering: {OwnerLabel(m_Car.SteeringClientId, localClientId)}", m_ValueStyle);
             GUILayout.Label($"Pedals: {OwnerLabel(m_Car.PedalsClientId, localClientId)}", m_ValueStyle);
@@ -137,6 +224,11 @@ namespace DriverTimes2.Vehicles
             GUILayout.Space(10f);
             GUILayout.Label($"Status: {m_Car.RoleStatusMessage}", m_NoticeStyle);
             GUILayout.Label($"Speed: {m_Car.LocalSpeedKph,5:0.0} km/h", m_RoleStyle);
+            GUILayout.Label(
+                isServer
+                    ? BuildHostRttSummary()
+                    : $"RTT {m_MeasuredRttMs,4:0} ms   jitter {m_MeasuredJitterMs,4:0.0} ms",
+                m_ValueStyle);
             GUILayout.Label(
                 $"Local steering {m_Car.LocalSteering,5:+0.00;-0.00;0.00}   " +
                 $"throttle {m_Car.LocalThrottle,5:+0.00;-0.00;0.00}   " +
