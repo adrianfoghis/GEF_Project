@@ -55,8 +55,8 @@ loop yet.
 
 The B01 scene tests the offline placeholder car: two stacked primitive compact-car
 shapes with a Rigidbody, four wheel colliders, anti-roll bars and a follow camera.
-It is not networked yet; B02 splits the controls into separate Steering and Pedals
-roles.
+It is not networked yet. The car now takes its controls from two separate role
+components; see the B02 section below.
 
 1. Open `Assets/Scenes/B01_PlaceholderCar.unity` and press **Play**.
 2. Drive on the flat plane with one keyboard:
@@ -67,6 +67,22 @@ roles.
 
 The car uses the old Input Manager (`Horizontal` and `Vertical` axes), so the arrow
 keys work as well as WASD.
+
+### Split input roles (B02)
+
+The car prefab has two independent input components. `SteeringInput` reads only the
+horizontal axis (A/D or left/right arrows); `PedalsInput` reads only the vertical
+axis (W/S or up/down arrows) plus the Space handbrake. The controller references
+both and no longer reads `Input` itself.
+
+1. Open `Assets/Scenes/B02_SplitRoles.unity` and press **Play**.
+2. The on-screen overlay lists **Player 1 - Steering** and **Player 2 - Pedals** with
+   the live value each role is providing.
+3. Player 1 holds **A/D** or the left/right arrows. Only the steering value and the
+   front wheel angle change; the throttle value stays at zero.
+4. Player 2 holds **W/S** or the up/down arrows and **Space**. Only the pedal and
+   handbrake values change; the steering value and front wheel angle stay at zero.
+5. With both players acting together the car accelerates, brakes, reverses and turns.
 
 ### Moving-cube sync test (A04)
 
