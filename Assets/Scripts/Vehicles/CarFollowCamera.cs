@@ -15,6 +15,16 @@ namespace DriverTimes2.Vehicles
         [SerializeField, Min(0f)] private float m_PositionSharpness = 8f;
         [SerializeField, Min(0f)] private float m_RotationSharpness = 10f;
 
+        /// <summary>
+        /// Lets a dynamically spawned car become the camera target. The B03
+        /// scene has no car in the scene file, so the server-owned car calls this
+        /// when it spawns locally.
+        /// </summary>
+        public void SetTarget(Transform target)
+        {
+            m_Target = target;
+        }
+
         private void LateUpdate()
         {
             if (m_Target == null)

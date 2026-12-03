@@ -13,6 +13,18 @@ namespace DriverTimes2.Vehicles
     [RequireComponent(typeof(PedalsInput))]
     public sealed class PlaceholderCarController : MonoBehaviour
     {
+        /// <summary>
+        /// Where the controller gets its commands from. Offline scenes keep the
+        /// default <see cref="LocalRoles"/> mode; the networked car switches to
+        /// server input or client visual state when it spawns.
+        /// </summary>
+        public enum ControlMode
+        {
+            LocalRoles,
+            ServerNetworkInput,
+            ClientNetworkState,
+        }
+
         [Header("Role inputs")]
         [SerializeField] private SteeringInput m_SteeringInput;
         [SerializeField] private PedalsInput m_PedalsInput;
@@ -41,6 +53,11 @@ namespace DriverTimes2.Vehicles
         [SerializeField] private Vector3 m_CenterOfMass = new Vector3(0f, 0.45f, 0f);
 
         private Rigidbody m_Rigidbody;
+        private ControlMode m_ControlMode = ControlMode.LocalRoles;
+        private float m_NetworkSteering;
+        private float m_NetworkThrottle;
+        private bool m_NetworkHandbrake;
+        private float m_WheelSpinDegrees;
 
         /// <summary>Signed speed along the car's forward axis in km/h.</summary>
         public float SpeedKph
@@ -55,6 +72,15 @@ namespace DriverTimes2.Vehicles
                 return Vector3.Dot(m_Rigidbody.linearVelocity, transform.forward) * 3.6f;
             }
         }
+
+        /// <summary>Current mode used by the controller.</summary>
+        public ControlMode CurrentControlMode => m_ControlMode;
+
+        /// <summary>Front wheel steer angle last applied by the controller.</summary>
+        public float SteerAngle { get; private set; }
+
+        /// <summary>Accumulated wheel rotation used by networked clients for visuals.</summary>
+        public float WheelSpinDegrees => m_WheelSpinDegrees;
 
         private void Awake()
         {
@@ -76,16 +102,104 @@ namespace DriverTimes2.Vehicles
             }
         }
 
-        private void FixedUpdate()
+        /// <summary>
+        /// Restores the offline behaviour where both role components are read
+        /// directly on this instance.
+        /// </summary>
+        public void UseLocalRoles()
         {
-            if (!HasRequiredReferences())
+            m_ControlMode = ControlMode.LocalRoles;
+        }
+
+        /// <summary>
+        /// Called on the authoritative instance so the car is driven only by
+        /// commands validated and forwarded by <see cref="SharedCarNetworkController"/>.
+        /// </summary>
+        public void UseServerNetworkInput()
+        {
+            m_ControlMode = ControlMode.ServerNetworkInput;
+            m_NetworkSteering = 0f;
+            m_NetworkThrottle = 0f;
+            m_NetworkHandbrake = false;
+        }
+
+        /// <summary>
+        /// Called on remote instances. The rigidbody is kinematic there, so the
+        /// controller stops simulating and only applies replicated visuals.
+        /// </summary>
+        public void UseClientNetworkState()
+        {
+            m_ControlMode = ControlMode.ClientNetworkState;
+        }
+
+        /// <summary>
+        /// Applies input received by the server. The values are clamped again here
+        /// so a malformed message can never command an extreme steering or torque.
+        /// </summary>
+        public void SetServerNetworkInput(float steering, float throttle, bool handbrake)
+        {
+            if (m_ControlMode != ControlMode.ServerNetworkInput)
             {
                 return;
             }
 
-            float steering = m_SteeringInput.Steering;
-            float throttle = m_PedalsInput.Throttle;
-            bool handbrake = m_PedalsInput.Handbrake;
+            m_NetworkSteering = Mathf.Clamp(steering, -1f, 1f);
+            m_NetworkThrottle = Mathf.Clamp(throttle, -1f, 1f);
+            m_NetworkHandbrake = handbrake;
+        }
+
+        /// <summary>
+        /// Applies the server's steer and wheel rotation to a remote instance.
+        /// </summary>
+        public void ApplyReplicatedState(float steerAngle, float wheelSpinDegrees)
+        {
+            if (m_ControlMode != ControlMode.ClientNetworkState)
+            {
+                return;
+            }
+
+            SteerAngle = steerAngle;
+            m_WheelSpinDegrees = wheelSpinDegrees;
+
+            if (m_FrontLeftWheel != null)
+            {
+                m_FrontLeftWheel.steerAngle = steerAngle;
+            }
+
+            if (m_FrontRightWheel != null)
+            {
+                m_FrontRightWheel.steerAngle = steerAngle;
+            }
+
+            ApplyWheelVisualRotation(m_FrontLeftVisual, steerAngle, wheelSpinDegrees);
+            ApplyWheelVisualRotation(m_FrontRightVisual, steerAngle, wheelSpinDegrees);
+            ApplyWheelVisualRotation(m_RearLeftVisual, 0f, wheelSpinDegrees);
+            ApplyWheelVisualRotation(m_RearRightVisual, 0f, wheelSpinDegrees);
+        }
+
+        private void FixedUpdate()
+        {
+            if (m_ControlMode == ControlMode.ClientNetworkState || !HasRequiredReferences())
+            {
+                return;
+            }
+
+            float steering;
+            float throttle;
+            bool handbrake;
+
+            if (m_ControlMode == ControlMode.ServerNetworkInput)
+            {
+                steering = m_NetworkSteering;
+                throttle = m_NetworkThrottle;
+                handbrake = m_NetworkHandbrake;
+            }
+            else
+            {
+                steering = m_SteeringInput.Steering;
+                throttle = m_PedalsInput.Throttle;
+                handbrake = m_PedalsInput.Handbrake;
+            }
 
             float forwardSpeed = Vector3.Dot(m_Rigidbody.linearVelocity, transform.forward);
             float driveInput = handbrake ? 0f : throttle;
@@ -125,10 +239,17 @@ namespace DriverTimes2.Vehicles
             ApplyDownforce(forwardSpeed);
             ApplyAntiRoll(m_FrontLeftWheel, m_FrontRightWheel);
             ApplyAntiRoll(m_RearLeftWheel, m_RearRightWheel);
+            UpdateWheelSpin(forwardSpeed);
         }
 
         private void LateUpdate()
         {
+            if (m_ControlMode == ControlMode.ClientNetworkState)
+            {
+                // Remote wheel visuals are driven by ApplyReplicatedState.
+                return;
+            }
+
             UpdateWheelVisual(m_FrontLeftWheel, m_FrontLeftVisual);
             UpdateWheelVisual(m_FrontRightWheel, m_FrontRightVisual);
             UpdateWheelVisual(m_RearLeftWheel, m_RearLeftVisual);
@@ -157,9 +278,21 @@ namespace DriverTimes2.Vehicles
         {
             float speedBlend = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / m_MaxForwardSpeed);
             float steerAngle = m_MaxSteerAngle * (1f - m_HighSpeedSteerReduction * speedBlend) * steering;
+            SteerAngle = steerAngle;
 
             m_FrontLeftWheel.steerAngle = steerAngle;
             m_FrontRightWheel.steerAngle = steerAngle;
+        }
+
+        private void UpdateWheelSpin(float forwardSpeed)
+        {
+            float radius = m_FrontLeftWheel != null ? m_FrontLeftWheel.radius : 0.36f;
+            if (radius > 0.001f)
+            {
+                m_WheelSpinDegrees = Mathf.Repeat(
+                    m_WheelSpinDegrees + forwardSpeed / radius * Mathf.Rad2Deg * Time.fixedDeltaTime,
+                    360f);
+            }
         }
 
         private void ApplyDownforce(float forwardSpeed)
@@ -201,6 +334,18 @@ namespace DriverTimes2.Vehicles
 
             wheel.GetWorldPose(out Vector3 position, out Quaternion rotation);
             visual.SetPositionAndRotation(position, rotation);
+        }
+
+        private static void ApplyWheelVisualRotation(Transform visual, float steerAngle, float wheelSpinDegrees)
+        {
+            if (visual == null)
+            {
+                return;
+            }
+
+            // The visual roots start unrotated. Steer around Y first, then spin
+            // around X, which matches the WheelCollider's pose for this prefab.
+            visual.localRotation = Quaternion.Euler(wheelSpinDegrees, steerAngle, 0f);
         }
 
         private bool HasRequiredReferences()
