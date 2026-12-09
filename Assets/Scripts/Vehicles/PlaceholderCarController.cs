@@ -52,12 +52,23 @@ namespace DriverTimes2.Vehicles
         [SerializeField, Min(0f)] private float m_Downforce = 1.5f;
         [SerializeField] private Vector3 m_CenterOfMass = new Vector3(0f, 0.45f, 0f);
 
+        [Header("Replicated smoothing")]
+        [Tooltip("How quickly remote wheel and steering visuals catch up to the last replicated state.")]
+        [SerializeField, Min(0f)] private float m_ReplicatedStateSharpness = 18f;
+
         private Rigidbody m_Rigidbody;
         private ControlMode m_ControlMode = ControlMode.LocalRoles;
         private float m_NetworkSteering;
         private float m_NetworkThrottle;
         private bool m_NetworkHandbrake;
         private float m_WheelSpinDegrees;
+        private float m_ReplicatedSteerAngle;
+        private float m_ReplicatedWheelSpinDegrees;
+        private float m_TargetSteerAngle;
+        private float m_TargetWheelSpinDegrees;
+        private float m_LastReplicatedWheelSpinDegrees;
+        private float m_LastSpinDelta;
+        private bool m_HasReplicatedState;
 
         /// <summary>Signed speed along the car's forward axis in km/h.</summary>
         public float SpeedKph
@@ -109,6 +120,7 @@ namespace DriverTimes2.Vehicles
         public void UseLocalRoles()
         {
             m_ControlMode = ControlMode.LocalRoles;
+            m_HasReplicatedState = false;
         }
 
         /// <summary>
@@ -121,6 +133,7 @@ namespace DriverTimes2.Vehicles
             m_NetworkSteering = 0f;
             m_NetworkThrottle = 0f;
             m_NetworkHandbrake = false;
+            m_HasReplicatedState = false;
         }
 
         /// <summary>
@@ -130,6 +143,13 @@ namespace DriverTimes2.Vehicles
         public void UseClientNetworkState()
         {
             m_ControlMode = ControlMode.ClientNetworkState;
+            m_HasReplicatedState = false;
+            m_ReplicatedSteerAngle = 0f;
+            m_ReplicatedWheelSpinDegrees = 0f;
+            m_TargetSteerAngle = 0f;
+            m_TargetWheelSpinDegrees = 0f;
+            m_LastReplicatedWheelSpinDegrees = 0f;
+            m_LastSpinDelta = 0f;
         }
 
         /// <summary>
@@ -150,6 +170,8 @@ namespace DriverTimes2.Vehicles
 
         /// <summary>
         /// Applies the server's steer and wheel rotation to a remote instance.
+        /// The target is stored here and smoothed in <see cref="Update"/> so wheel
+        /// visuals do not step at the network tick rate.
         /// </summary>
         public void ApplyReplicatedState(float steerAngle, float wheelSpinDegrees)
         {
@@ -158,23 +180,91 @@ namespace DriverTimes2.Vehicles
                 return;
             }
 
-            SteerAngle = steerAngle;
-            m_WheelSpinDegrees = wheelSpinDegrees;
+            m_TargetSteerAngle = steerAngle;
+
+            if (m_HasReplicatedState)
+            {
+                // The server wraps wheel spin to 0..360. Accumulate a signed delta
+                // into an unwrapped target so smoothing follows the direction of
+                // travel even when the visual lags by more than half a turn. The
+                // shortest angle is ambiguous above 180 degrees per update, so
+                // prefer the direction the wheel was already spinning.
+                float delta = Mathf.DeltaAngle(m_LastReplicatedWheelSpinDegrees, wheelSpinDegrees);
+
+                if (delta < -90f && m_LastSpinDelta > 0f)
+                {
+                    delta += 360f;
+                }
+                else if (delta > 90f && m_LastSpinDelta < 0f)
+                {
+                    delta -= 360f;
+                }
+
+                m_TargetWheelSpinDegrees += delta;
+
+                if (Mathf.Abs(delta) > 0.01f)
+                {
+                    m_LastSpinDelta = delta;
+                }
+            }
+            else
+            {
+                m_TargetWheelSpinDegrees = wheelSpinDegrees;
+                m_ReplicatedSteerAngle = steerAngle;
+                m_ReplicatedWheelSpinDegrees = wheelSpinDegrees;
+                m_HasReplicatedState = true;
+                ApplyReplicatedVisualState();
+            }
+
+            m_LastReplicatedWheelSpinDegrees = wheelSpinDegrees;
+        }
+
+        private void Update()
+        {
+            if (m_ControlMode != ControlMode.ClientNetworkState || !m_HasReplicatedState)
+            {
+                return;
+            }
+
+            float sharpness = Mathf.Max(0.01f, m_ReplicatedStateSharpness);
+            float blend = 1f - Mathf.Exp(-sharpness * Time.deltaTime);
+            m_ReplicatedSteerAngle = Mathf.LerpAngle(m_ReplicatedSteerAngle, m_TargetSteerAngle, blend);
+            m_ReplicatedWheelSpinDegrees = Mathf.Lerp(
+                m_ReplicatedWheelSpinDegrees,
+                m_TargetWheelSpinDegrees,
+                blend);
+
+            // Keep the unwrapped accumulator small so float precision stays good
+            // during long drives. Both angles move by the same amount.
+            if (Mathf.Abs(m_ReplicatedWheelSpinDegrees) >= 720f)
+            {
+                float shift = Mathf.Round(m_ReplicatedWheelSpinDegrees / 360f) * 360f;
+                m_ReplicatedWheelSpinDegrees -= shift;
+                m_TargetWheelSpinDegrees -= shift;
+            }
+
+            ApplyReplicatedVisualState();
+        }
+
+        private void ApplyReplicatedVisualState()
+        {
+            SteerAngle = m_ReplicatedSteerAngle;
+            m_WheelSpinDegrees = Mathf.Repeat(m_ReplicatedWheelSpinDegrees, 360f);
 
             if (m_FrontLeftWheel != null)
             {
-                m_FrontLeftWheel.steerAngle = steerAngle;
+                m_FrontLeftWheel.steerAngle = m_ReplicatedSteerAngle;
             }
 
             if (m_FrontRightWheel != null)
             {
-                m_FrontRightWheel.steerAngle = steerAngle;
+                m_FrontRightWheel.steerAngle = m_ReplicatedSteerAngle;
             }
 
-            ApplyWheelVisualRotation(m_FrontLeftVisual, steerAngle, wheelSpinDegrees);
-            ApplyWheelVisualRotation(m_FrontRightVisual, steerAngle, wheelSpinDegrees);
-            ApplyWheelVisualRotation(m_RearLeftVisual, 0f, wheelSpinDegrees);
-            ApplyWheelVisualRotation(m_RearRightVisual, 0f, wheelSpinDegrees);
+            ApplyWheelVisualRotation(m_FrontLeftVisual, m_ReplicatedSteerAngle, m_WheelSpinDegrees);
+            ApplyWheelVisualRotation(m_FrontRightVisual, m_ReplicatedSteerAngle, m_WheelSpinDegrees);
+            ApplyWheelVisualRotation(m_RearLeftVisual, 0f, m_WheelSpinDegrees);
+            ApplyWheelVisualRotation(m_RearRightVisual, 0f, m_WheelSpinDegrees);
         }
 
         private void FixedUpdate()

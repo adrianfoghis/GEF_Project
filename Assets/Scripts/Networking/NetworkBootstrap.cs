@@ -25,6 +25,7 @@ namespace DriverTimes2.Networking
         private UnityTransport m_Transport;
         private string m_Status = "Choose Host or Join.";
         private string m_RequestedRole = string.Empty;
+        private float m_SimulatedLatencySeconds;
         private bool m_IsLeaving;
 
         public event Action StatusChanged;
@@ -32,6 +33,12 @@ namespace DriverTimes2.Networking
         public NetworkManager NetworkManager => m_NetworkManager;
         public UnityTransport Transport => m_Transport;
         public string Status => m_Status;
+
+        /// <summary>
+        /// Optional extra state latency for the B05 smoothing check, set by
+        /// -latency &lt;milliseconds&gt;. Zero in normal play.
+        /// </summary>
+        public float SimulatedLatencySeconds => m_SimulatedLatencySeconds;
 
         /// <summary>
         /// Optional -role steering|pedals argument for automated B03 clients.
@@ -116,6 +123,14 @@ namespace DriverTimes2.Networking
                         if (i + 1 < args.Length && !args[i + 1].StartsWith("-"))
                         {
                             m_RequestedRole = args[++i].Trim();
+                        }
+                        break;
+                    case "-latency":
+                        if (i + 1 < args.Length &&
+                            int.TryParse(args[i + 1], out int latencyMs))
+                        {
+                            m_SimulatedLatencySeconds = Mathf.Clamp(latencyMs, 0, 500) / 1000f;
+                            i++;
                         }
                         break;
                 }

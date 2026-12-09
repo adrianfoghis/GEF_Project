@@ -19,6 +19,7 @@ namespace DriverTimes2.Vehicles
 
         private NetworkBootstrap m_Bootstrap;
         private SharedCarNetworkController m_Car;
+        private RemoteVehicleSmoother m_Smoother;
         private SharedCarRole m_PendingRole;
         private bool m_HasPendingRole;
         private bool m_CommandLineRoleApplied;
@@ -42,6 +43,7 @@ namespace DriverTimes2.Vehicles
             {
                 ResetNetworkStats();
                 m_Car = null;
+                m_Smoother = null;
                 m_HasPendingRole = false;
                 m_CommandLineRoleApplied = false;
                 return;
@@ -52,6 +54,11 @@ namespace DriverTimes2.Vehicles
             if (m_Car == null)
             {
                 m_Car = FindFirstObjectByType<SharedCarNetworkController>();
+            }
+
+            if (m_Smoother == null)
+            {
+                m_Smoother = FindFirstObjectByType<RemoteVehicleSmoother>();
             }
 
             if (m_Car == null || !m_Car.IsSpawned)
@@ -174,7 +181,7 @@ namespace DriverTimes2.Vehicles
             EnsureStyles();
 
             const float width = 470f;
-            var panelRect = new Rect(Screen.width - width - 16f, 16f, width, 430f);
+            var panelRect = new Rect(Screen.width - width - 16f, 16f, width, 500f);
             GUI.Box(panelRect, GUIContent.none, GUI.skin.box);
 
             GUILayout.BeginArea(new Rect(panelRect.x + 16f, panelRect.y + 12f, panelRect.width - 32f, panelRect.height - 24f));
@@ -229,6 +236,22 @@ namespace DriverTimes2.Vehicles
                     ? BuildHostRttSummary()
                     : $"RTT {m_MeasuredRttMs,4:0} ms   jitter {m_MeasuredJitterMs,4:0.0} ms",
                 m_ValueStyle);
+
+            if (!isServer && m_Smoother != null && m_Smoother.IsSmoothingActive)
+            {
+                GUILayout.Label(
+                    $"Smoothing: {m_Smoother.RenderDelaySeconds * 1000f,3:0} ms visual delay   " +
+                    $"simulated {m_Smoother.SimulatedLatencyMilliseconds,3:0} ms",
+                    m_ValueStyle);
+
+                if (GUILayout.Button(
+                        "Cycle simulated latency (0 / 100 / 200 ms)",
+                        GUILayout.Height(24f)))
+                {
+                    m_Smoother.CycleSimulatedLatencyMilliseconds();
+                }
+            }
+
             GUILayout.Label(
                 $"Local steering {m_Car.LocalSteering,5:+0.00;-0.00;0.00}   " +
                 $"throttle {m_Car.LocalThrottle,5:+0.00;-0.00;0.00}   " +

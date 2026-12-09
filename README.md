@@ -118,6 +118,37 @@ DriverTimes2.exe -join 127.0.0.1 -role steering
 DriverTimes2.exe -join 127.0.0.1 -role pedals
 ```
 
+### Client smoothing (B05)
+
+B05 keeps the authoritative car root and `NetworkTransform` as the source of truth,
+but all visible body and wheel geometry lives under a `VisualRoot`. Remote clients
+render that root from a timestamped pose buffer about 50 ms behind the newest
+replicated pose, then apply a short exponential follow. Steer and wheel-spin visuals
+are smoothed separately, and one-frame teleports snap instead of sweeping the car
+across the map. The follow camera targets the smoothed visual root, so camera motion
+benefits from the same smoothing.
+
+Test the 100 ms case in the B03 scene:
+
+1. Open `Assets/Scenes/B03_SharedVehicle.unity`, build once, and launch three
+   instances: one host and two clients on `127.0.0.1:7777`.
+2. Join the clients with 100 ms of simulated visual latency:
+
+   ```powershell
+   DriverTimes2.exe -join 127.0.0.1 -latency 100 -role steering
+   DriverTimes2.exe -join 127.0.0.1 -latency 100 -role pedals
+   ```
+
+   On a running client, the panel's **Cycle simulated latency (0 / 100 / 200 ms)**
+   button does the same thing and shows the current total visual delay.
+3. Drive a mixed course for at least 60 seconds. The remote car must move smoothly
+   with no visible tick stepping or jitter, and its wheels must steer and spin
+   smoothly. Compare 0, 100 and 200 ms to confirm the difference.
+
+`-latency` extends the client-side playback delay to emulate receiving delayed pose
+state; it does not delay input RPCs. For real transport latency, use Unity Multiplayer
+Tools' Network Simulator or a LAN/network conditioner.
+
 ### Moving-cube sync test (A04)
 
 The A04 scene proves that a dynamically spawned network object is replicated from
