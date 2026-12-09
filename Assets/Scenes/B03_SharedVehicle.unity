@@ -150,9 +150,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DriverTimes2.Vehicles.SharedCarSpawner
   m_SessionStatePrefab: {fileID: 100000, guid: 7c2d1b4a8e6f4a0d9b1c2d3e4f5a6b7c, type: 3}
   m_NetworkPrefab: {fileID: 8200351524277261176, guid: 522bfe398946fac43a38429f0bc2261c, type: 3}
-  m_SpawnPosition: {x: 0, y: 0.4, z: 0}
-  m_SpawnEulerAngles: {x: 0, y: 0, z: 0}
-  m_Team: 1
+  m_TeamSpawns:
+  - Team: 1
+    Position: {x: 0, y: 0.4, z: 0}
+    EulerAngles: {x: 0, y: 0, z: 0}
+  - Team: 2
+    Position: {x: -8, y: 0.4, z: 0}
+    EulerAngles: {x: 0, y: 0, z: 0}
 --- !u!4 &276961836
 Transform:
   m_ObjectHideFlags: 0

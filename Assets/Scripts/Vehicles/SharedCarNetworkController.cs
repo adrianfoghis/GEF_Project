@@ -5,9 +5,9 @@ using UnityEngine;
 namespace DriverTimes2.Vehicles
 {
     /// <summary>
-    /// B03/B06 server-authoritative shared car. The server assigns each
-    /// connected player a team and role by join order; only the assigned owner
-    /// can drive the matching half of the matching team car.
+    /// B03/B06/B07 server-authoritative shared car. B07 spawns one car per team;
+    /// the server assigns each connected player a team and role by join order,
+    /// and only the assigned owner can drive the matching half of that team car.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NetworkObject))]
@@ -53,6 +53,8 @@ namespace DriverTimes2.Vehicles
         private bool m_ServerHandbrake;
         private string m_RoleStatusMessage = "Waiting for server role assignment.";
         private bool m_SubscribedToAssignments;
+        private CarFollowCamera m_FollowCamera;
+        private bool m_CameraBoundToLocalRole;
 
         public CarTeam Team => m_TeamId.Value == CarTeam.None ? m_Team : m_TeamId.Value;
         public ulong SteeringClientId => m_SteeringClientId.Value;
@@ -124,6 +126,8 @@ namespace DriverTimes2.Vehicles
 
         public override void OnNetworkDespawn()
         {
+            m_CameraBoundToLocalRole = false;
+
             if (IsServer && NetworkManager != null)
             {
                 NetworkManager.OnClientConnectedCallback -= HandleClientConnected;
@@ -151,6 +155,13 @@ namespace DriverTimes2.Vehicles
             else
             {
                 m_Car.ApplyReplicatedState(m_SteerAngle.Value, m_WheelSpinDegrees.Value);
+            }
+
+            // The assignment can arrive after the car spawns, so keep looking
+            // until this client is bound to its own team car.
+            if (!m_CameraBoundToLocalRole)
+            {
+                TryBindCamera();
             }
         }
 
@@ -324,23 +335,34 @@ namespace DriverTimes2.Vehicles
 
         private void TryBindCamera()
         {
-            var camera = FindFirstObjectByType<CarFollowCamera>();
-            if (camera == null)
+            if (m_FollowCamera == null)
             {
-                return;
+                m_FollowCamera = FindFirstObjectByType<CarFollowCamera>();
+                if (m_FollowCamera == null)
+                {
+                    return;
+                }
             }
 
-            // B06 keeps one local follow camera. Bind it to the local player's
-            // assigned car when known; otherwise keep/fallback to Team 1.
+            // B07 still has one local follow camera (B08 makes it independent
+            // per player). Bind it to the car this client is assigned to; Team 1
+            // is only the initial fallback while the assignment is unknown.
             SharedCarRole localRole = LocalRole;
-            bool shouldBind = localRole != SharedCarRole.None || Team == CarTeam.Team1 || camera.Target == null;
-            if (!shouldBind)
+            bool isLocalTeamCar = localRole != SharedCarRole.None;
+
+            if (!isLocalTeamCar)
             {
-                return;
+                bool shouldUseFallback =
+                    m_FollowCamera.Target == null && Team == CarTeam.Team1;
+                if (!shouldUseFallback)
+                {
+                    return;
+                }
             }
 
             var smoother = GetComponent<RemoteVehicleSmoother>();
-            camera.SetTarget(smoother != null ? smoother.RenderTransform : transform);
+            m_FollowCamera.SetTarget(smoother != null ? smoother.RenderTransform : transform);
+            m_CameraBoundToLocalRole = isLocalTeamCar;
         }
 
         private void SendRoleStatus(ulong clientId, string message)

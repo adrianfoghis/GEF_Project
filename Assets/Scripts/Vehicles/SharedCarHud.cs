@@ -6,8 +6,9 @@ using UnityEngine;
 namespace DriverTimes2.Vehicles
 {
     /// <summary>
-    /// B06 test client: shows server-assigned team/role slots and forwards only
-    /// the local player's assigned control half to the matching team car.
+    /// B07 test client: shows the two team cars, the server-assigned team/role
+    /// slots, and forwards only the local player's assigned control half to the
+    /// matching team car.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SharedCarHud : MonoBehaviour
@@ -18,6 +19,7 @@ namespace DriverTimes2.Vehicles
 
         private NetworkBootstrap m_Bootstrap;
         private SessionRoleAssignment m_Assignment;
+        private SharedCarNetworkController[] m_Cars = System.Array.Empty<SharedCarNetworkController>();
         private SharedCarNetworkController m_Car;
         private RemoteVehicleSmoother m_Smoother;
         private SharedCarRole m_PendingRole;
@@ -43,6 +45,7 @@ namespace DriverTimes2.Vehicles
             {
                 ResetNetworkStats();
                 m_Assignment = null;
+                m_Cars = System.Array.Empty<SharedCarNetworkController>();
                 m_Car = null;
                 m_Smoother = null;
                 m_HasPendingRole = false;
@@ -106,6 +109,7 @@ namespace DriverTimes2.Vehicles
         private void ResolveLocalCar()
         {
             SharedCarNetworkController[] cars = FindObjectsByType<SharedCarNetworkController>(FindObjectsSortMode.None);
+            m_Cars = cars;
             if (cars.Length == 0)
             {
                 m_Car = null;
@@ -139,8 +143,8 @@ namespace DriverTimes2.Vehicles
                 }
             }
 
-            // No local assignment yet: show Team 1 by default so the player can see
-            // the session fill up before B07 spawns a second car.
+            // No local assignment yet: show Team 1 by default while the session
+            // assignment is still replicating.
             if (m_Car == null || !m_Car.IsSpawned)
             {
                 m_Car = fallback;
@@ -231,8 +235,8 @@ namespace DriverTimes2.Vehicles
             GUI.Box(panelRect, GUIContent.none, GUI.skin.box);
 
             GUILayout.BeginArea(new Rect(panelRect.x + 16f, panelRect.y + 12f, panelRect.width - 32f, panelRect.height - 24f));
-            GUILayout.Label("Shared car - server authoritative", m_TitleStyle);
-            GUILayout.Label("B06: server assigns team and role by join order.", m_ValueStyle);
+            GUILayout.Label("Shared cars - server authoritative", m_TitleStyle);
+            GUILayout.Label("B07: one car per team, roles assigned by join order.", m_ValueStyle);
             GUILayout.Space(8f);
 
             if (m_Bootstrap == null || !m_Bootstrap.IsRunning)
@@ -248,6 +252,7 @@ namespace DriverTimes2.Vehicles
 
             GUILayout.Label($"LOCAL CLIENT {localClientId}", m_RoleStyle);
             DrawAssignments(localClientId);
+            DrawCars(localClientId);
 
             GUILayout.Space(8f);
             if (m_Car == null || !m_Car.IsSpawned)
@@ -339,6 +344,35 @@ namespace DriverTimes2.Vehicles
                 PlayerAssignmentEntry entry = m_Assignment.GetSlot(i);
                 GUILayout.Label(
                     $"  {entry.Team} {entry.Role}: {SessionRoleAssignment.FormatOwner(entry.ClientId, localClientId)}",
+                    m_ValueStyle);
+            }
+        }
+
+        private void DrawCars(ulong localClientId)
+        {
+            int spawnedCount = 0;
+            for (int i = 0; i < m_Cars.Length; i++)
+            {
+                if (m_Cars[i] != null && m_Cars[i].IsSpawned)
+                {
+                    spawnedCount++;
+                }
+            }
+
+            GUILayout.Space(6f);
+            GUILayout.Label($"Team cars in session: {spawnedCount}/2", m_ValueStyle);
+
+            for (int i = 0; i < m_Cars.Length; i++)
+            {
+                SharedCarNetworkController car = m_Cars[i];
+                if (car == null || !car.IsSpawned)
+                {
+                    continue;
+                }
+
+                GUILayout.Label(
+                    $"  {car.Team}: steering {SessionRoleAssignment.FormatOwner(car.SteeringClientId, localClientId)}, " +
+                    $"pedals {SessionRoleAssignment.FormatOwner(car.PedalsClientId, localClientId)}",
                     m_ValueStyle);
             }
         }
