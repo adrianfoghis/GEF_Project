@@ -102,7 +102,8 @@ namespace DriverTimes2.Vehicles
             var camera = FindFirstObjectByType<CarFollowCamera>();
             if (camera != null)
             {
-                camera.SetTarget(transform);
+                var smoother = GetComponent<RemoteVehicleSmoother>();
+                camera.SetTarget(smoother != null ? smoother.RenderTransform : transform);
             }
         }
 
