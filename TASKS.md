@@ -1,4 +1,4 @@
-# Driver Times 2: Task List
+﻿# Driver Times 2: Task List
 
 Task file for the AI coding agent (OpenCode). Source: GDD working draft v0.5.
 Deadline: **January 15, 2027**. Solo developer. Engine: Unity. Online-only multiplayer.
@@ -141,11 +141,14 @@ If a milestone slips, cut SHOULD/COULD tasks from **later** milestones. Never cu
   - Automated check 2026-12-03: batch-mode validation passed on Unity `6000.3.12f1`. The B03 prefab now keeps its physics root and WheelColliders in place and moves the body/wheel visuals under a `VisualRoot`. `RemoteVehicleSmoother` renders that root from a timestamped pose buffer about 50 ms behind the newest replicated pose, then applies a short exponential follow; it snaps on one-frame teleports so resets cannot sweep the car across the map. Remote steer and wheel-spin visuals are smoothed too, with unwrapped wheel spin so they always follow the direction of travel. The buffer simulation at 30 Hz state and 100 ms latency produced a maximum 0.25 m frame step against 0.25 m expected, 0.028 m step deviation, 0.50 m maximum lag from the ideal delayed pose, and held extrapolation to its 2.5 m cap through a network stall.
   - Human check (required to mark done): open `Assets/Scenes/B03_SharedVehicle.unity`, build once, and launch three instances. Host in one and join with `127.0.0.1:7777` in the other two; take Steering in one client and Pedals in the other. Launch the clients with `-latency 100`, or use the client panel's **Cycle simulated latency (0 / 100 / 200 ms)** button to select 100 ms. Drive a mixed course for at least 60 s (accelerate, brake, reverse, tight turns, handbrake) and watch the remote car from the host and the other client. Motion must stay smooth with no visible tick stepping or jitter, the wheels must steer and spin smoothly, and no part of the car may separate from the body. Repeat at 0 ms and 200 ms to confirm the difference. The simulated latency adds delayed pose playback to the visual car; it does not delay input RPCs. For real transport latency, use Unity Multiplayer Tools' Network Simulator or a LAN/network conditioner.
 
-- [ ] **T-B06 Role assignment inside a session** (S, MUST)
+- [~] **T-B06 Role assignment inside a session** (S, MUST)
   - Goal: Server assigns each connected player a team (1 or 2) and a role (Steering or Pedals). Temporary: assign by join order.
   - Done when: Four connected players are mapped to two cars, each with one Steering and one Pedals player.
   - Depends: T-B03
   - GDD: sections 4, 6
+  - Implemented 2026-12-09: Added SessionRoleAssignment (server-owned spawned NetworkObject + NetworkList<PlayerAssignmentEntry>) that assigns the first four clients by join order to fixed slots: Team 1 Steering, Team 1 Pedals, Team 2 Steering, Team 2 Pedals. SharedCarNetworkController now has a team id and only accepts steering/pedal input from the server-assigned owner for that team/role; manual role-claim buttons were replaced with an assignment status/readback (manual swaps are refused). SharedCarSpawner spawns the session-state prefab before spawning the Team 1 car, and the B03 scene/default network prefab list were wired for the new session-state prefab. SharedCarHud shows the full 4-slot assignment table and routes local input to the local player's assigned car when present.
+  - Automated check 2026-12-09: static code inspection only in this environment (Unity batch build/tests not run). Verified join-order slot template covers two teams x two roles, disconnect clears only the disconnected client's slot, and non-assigned/manual-swap input requests are rejected by the server.
+  - Awaiting human check: open Assets/Scenes/B03_SharedVehicle.unity, build once, host in one instance, and join three more clients (total 4). Confirm each client gets a unique slot in order (Team 1 Steering/Pedals, Team 2 Steering/Pedals) on all screens, each assigned player can control only their assigned half, a 5th join is refused/no-slot, and disconnecting one client frees that slot. Note: B07 will spawn the second Team 2 car; until then Team 2 assignment is visible but only the Team 1 car exists.
 
 - [ ] **T-B07 Second car and team spawning** (S, MUST)
   - Goal: Two teams, two cars, spawn points.
@@ -455,3 +458,6 @@ Detachable car parts, vehicle splitting and team respawn after catastrophic dama
 | Reset and DNF consistency | Stuck or desynced cars | Server-side teleport to a fixed safe point |
 | Oil replication | Puddle appears in different places | Spawn on server as a simple trigger zone |
 | Scope and art creep | Days spent on models | Primitives until M5 |
+
+
+| 2026-12-09 | B06 how should team/role assignment work before the lobby exists? | Server assigns by join order to four fixed slots: Team 1 Steering, Team 1 Pedals, Team 2 Steering, Team 2 Pedals. The assignment is replicated from a server-owned spawned session-state NetworkObject (NetworkList<PlayerAssignmentEntry>). Manual role picking is disabled for B06 (requests are accepted only when they match the assigned slot). Disconnect clears that client's slot; reconnect fills the next open slot. | Matches the task's temporary "assign by join order" rule, keeps authority on the server, and makes the mapping visible/testable without adding lobby UI. Clearing on disconnect avoids stale ownership and keeps B07/B08 spawning logic simple; full mid-race disconnect policy remains G01-G03. | H02 lobby role selection replaces join-order assignment, or G01-G03 requires reserved/reclaimable slots during a race. |
