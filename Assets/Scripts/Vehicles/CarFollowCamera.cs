@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DriverTimes2.Vehicles
 {
@@ -14,6 +14,9 @@ namespace DriverTimes2.Vehicles
         [SerializeField] private float m_LookHeight = 1.6f;
         [SerializeField, Min(0f)] private float m_PositionSharpness = 8f;
         [SerializeField, Min(0f)] private float m_RotationSharpness = 10f;
+
+        /// <summary>Current follow target.</summary>
+        public Transform Target => m_Target;
 
         /// <summary>
         /// Lets a dynamically spawned car become the camera target. The B03

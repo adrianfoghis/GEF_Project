@@ -1,14 +1,13 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace DriverTimes2.Vehicles
 {
     /// <summary>
-    /// B03 server-authoritative shared car. Steering and pedals are separate
-    /// roles; each role owner sends its local input to the server, the server
-    /// validates it and drives the real car, and clients receive the resulting
-    /// transform and wheel state.
+    /// B03/B06 server-authoritative shared car. The server assigns each
+    /// connected player a team and role by join order; only the assigned owner
+    /// can drive the matching half of the matching team car.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NetworkObject))]
@@ -18,6 +17,13 @@ namespace DriverTimes2.Vehicles
     public sealed class SharedCarNetworkController : NetworkBehaviour
     {
         public const ulong NoClient = ulong.MaxValue;
+
+        [SerializeField] private CarTeam m_Team = CarTeam.Team1;
+
+        private readonly NetworkVariable<CarTeam> m_TeamId = new NetworkVariable<CarTeam>(
+            CarTeam.None,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
 
         private readonly NetworkVariable<ulong> m_SteeringClientId = new NetworkVariable<ulong>(
             NoClient,
@@ -45,8 +51,10 @@ namespace DriverTimes2.Vehicles
         private float m_ServerSteering;
         private float m_ServerThrottle;
         private bool m_ServerHandbrake;
-        private string m_RoleStatusMessage = "Waiting for the host to spawn the car.";
+        private string m_RoleStatusMessage = "Waiting for server role assignment.";
+        private bool m_SubscribedToAssignments;
 
+        public CarTeam Team => m_TeamId.Value == CarTeam.None ? m_Team : m_TeamId.Value;
         public ulong SteeringClientId => m_SteeringClientId.Value;
         public ulong PedalsClientId => m_PedalsClientId.Value;
         public float ReplicatedSteerAngle => m_SteerAngle.Value;
@@ -65,6 +73,12 @@ namespace DriverTimes2.Vehicles
         /// <summary>Signed speed reported by the local car controller.</summary>
         public float LocalSpeedKph => m_Car != null ? m_Car.SpeedKph : 0f;
 
+        /// <summary>Configures the team before the car is spawned by the server.</summary>
+        public void ConfigureTeam(CarTeam team)
+        {
+            m_Team = team;
+        }
+
         public override void OnNetworkSpawn()
         {
             m_Car = GetComponent<PlaceholderCarController>();
@@ -73,13 +87,14 @@ namespace DriverTimes2.Vehicles
 
             if (m_Car == null)
             {
-                Debug.LogError("[B03] Networked car has no PlaceholderCarController.", this);
+                Debug.LogError("[B06] Networked car has no PlaceholderCarController.", this);
                 enabled = false;
                 return;
             }
 
             if (IsServer)
             {
+                m_TeamId.Value = m_Team;
                 m_SteeringClientId.Value = NoClient;
                 m_PedalsClientId.Value = NoClient;
                 m_ServerSteering = 0f;
@@ -88,8 +103,13 @@ namespace DriverTimes2.Vehicles
 
                 m_Car.UseServerNetworkInput();
                 m_Car.SetServerNetworkInput(0f, 0f, false);
+
+                NetworkManager.OnClientConnectedCallback += HandleClientConnected;
                 NetworkManager.OnClientDisconnectCallback += HandleClientDisconnected;
-                m_RoleStatusMessage = "Server ready. Pick Steering or Pedals on two clients.";
+
+                SubscribeToAssignments();
+                RefreshAssignedOwners();
+                m_RoleStatusMessage = $"Server ready. {Team} is waiting for assigned players.";
             }
             else
             {
@@ -99,19 +119,16 @@ namespace DriverTimes2.Vehicles
                 m_Car.ApplyReplicatedState(m_SteerAngle.Value, m_WheelSpinDegrees.Value);
             }
 
-            var camera = FindFirstObjectByType<CarFollowCamera>();
-            if (camera != null)
-            {
-                var smoother = GetComponent<RemoteVehicleSmoother>();
-                camera.SetTarget(smoother != null ? smoother.RenderTransform : transform);
-            }
+            TryBindCamera();
         }
 
         public override void OnNetworkDespawn()
         {
-            if (IsServer)
+            if (IsServer && NetworkManager != null)
             {
+                NetworkManager.OnClientConnectedCallback -= HandleClientConnected;
                 NetworkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
+                UnsubscribeFromAssignments();
             }
         }
 
@@ -124,6 +141,10 @@ namespace DriverTimes2.Vehicles
 
             if (IsServer)
             {
+                // Late-bind in case the assignment object spawned after this car.
+                SubscribeToAssignments();
+                RefreshAssignedOwners();
+
                 m_SteerAngle.Value = m_Car.SteerAngle;
                 m_WheelSpinDegrees.Value = m_Car.WheelSpinDegrees;
             }
@@ -134,9 +155,8 @@ namespace DriverTimes2.Vehicles
         }
 
         /// <summary>
-        /// Requests one of the two roles for the sending client. The server keeps
-        /// at most one client per role; requesting a different role releases the
-        /// old one, and requesting an occupied role is refused.
+        /// B06 uses server-side join-order assignment. Manual role requests are
+        /// accepted only when they match the server-assigned slot for this car.
         /// </summary>
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void RequestRoleRpc(int requestedRoleValue, RpcParams rpcParams = default)
@@ -149,47 +169,32 @@ namespace DriverTimes2.Vehicles
             ulong sender = rpcParams.Receive.SenderClientId;
             var requestedRole = (SharedCarRole)requestedRoleValue;
 
-            if (requestedRole != SharedCarRole.None &&
-                requestedRole != SharedCarRole.Steering &&
-                requestedRole != SharedCarRole.Pedals)
+            if (requestedRole == SharedCarRole.None)
             {
-                SendRoleStatus(sender, "Unknown role requested.");
+                SendRoleStatus(sender, "Roles are assigned by the server in B06. Rejoin to get a different slot.");
                 return;
             }
 
-            if (requestedRole == SharedCarRole.Steering &&
-                m_SteeringClientId.Value != NoClient &&
-                m_SteeringClientId.Value != sender)
+            if (SessionRoleAssignment.Instance == null)
             {
-                SendRoleStatus(sender, $"Steering is already held by client {m_SteeringClientId.Value}.");
+                SendRoleStatus(sender, "Role assignment is not ready yet.");
                 return;
             }
 
-            if (requestedRole == SharedCarRole.Pedals &&
-                m_PedalsClientId.Value != NoClient &&
-                m_PedalsClientId.Value != sender)
+            if (!SessionRoleAssignment.Instance.TryGetAssignment(sender, out PlayerAssignmentEntry assignment))
             {
-                SendRoleStatus(sender, $"Pedals are already held by client {m_PedalsClientId.Value}.");
+                SendRoleStatus(sender, "No role slot is assigned to this client. The session supports 4 players.");
                 return;
             }
 
-            ReleaseRolesFor(sender);
-
-            if (requestedRole == SharedCarRole.Steering)
+            if (assignment.Team != Team || assignment.Role != requestedRole)
             {
-                m_SteeringClientId.Value = sender;
-            }
-            else if (requestedRole == SharedCarRole.Pedals)
-            {
-                m_PedalsClientId.Value = sender;
+                SendRoleStatus(sender, $"Server assigned you to {assignment.Team} {assignment.Role}. Manual role swaps are disabled.");
+                return;
             }
 
-            m_Car.SetServerNetworkInput(m_ServerSteering, m_ServerThrottle, m_ServerHandbrake);
-
-            string message = requestedRole == SharedCarRole.None
-                ? "Role released."
-                : $"You are now the {requestedRole.ToString().ToLowerInvariant()} player.";
-            SendRoleStatus(sender, message);
+            RefreshAssignedOwners();
+            SendRoleStatus(sender, $"Assigned: {assignment.Team} {assignment.Role}.");
         }
 
         /// <summary>
@@ -247,38 +252,105 @@ namespace DriverTimes2.Vehicles
                 ? GetRoleForClient(NetworkManager.LocalClientId)
                 : SharedCarRole.None;
 
-        private void ReleaseRolesFor(ulong clientId)
+        private void HandleClientConnected(ulong clientId)
         {
-            bool changed = false;
-
-            if (m_SteeringClientId.Value == clientId)
-            {
-                m_SteeringClientId.Value = NoClient;
-                m_ServerSteering = 0f;
-                changed = true;
-            }
-
-            if (m_PedalsClientId.Value == clientId)
-            {
-                m_PedalsClientId.Value = NoClient;
-                m_ServerThrottle = 0f;
-                m_ServerHandbrake = false;
-                changed = true;
-            }
-
-            if (changed)
-            {
-                m_Car.SetServerNetworkInput(m_ServerSteering, m_ServerThrottle, m_ServerHandbrake);
-            }
+            RefreshAssignedOwners();
         }
 
         private void HandleClientDisconnected(ulong clientId)
         {
-            ReleaseRolesFor(clientId);
+            RefreshAssignedOwners();
+        }
+
+        private void HandleAssignmentsChanged(NetworkListEvent<PlayerAssignmentEntry> changeEvent)
+        {
+            RefreshAssignedOwners();
+        }
+
+        private void SubscribeToAssignments()
+        {
+            if (m_SubscribedToAssignments || SessionRoleAssignment.Instance == null)
+            {
+                return;
+            }
+
+            SessionRoleAssignment.Instance.Assignments.OnListChanged += HandleAssignmentsChanged;
+            m_SubscribedToAssignments = true;
+        }
+
+        private void UnsubscribeFromAssignments()
+        {
+            if (!m_SubscribedToAssignments || SessionRoleAssignment.Instance == null)
+            {
+                m_SubscribedToAssignments = false;
+                return;
+            }
+
+            SessionRoleAssignment.Instance.Assignments.OnListChanged -= HandleAssignmentsChanged;
+            m_SubscribedToAssignments = false;
+        }
+
+        private void RefreshAssignedOwners()
+        {
+            if (!IsServer)
+            {
+                return;
+            }
+
+            ulong steeringOwner = NoClient;
+            ulong pedalsOwner = NoClient;
+
+            if (SessionRoleAssignment.Instance != null)
+            {
+                SessionRoleAssignment.Instance.TryGetClientForSlot(Team, SharedCarRole.Steering, out steeringOwner);
+                SessionRoleAssignment.Instance.TryGetClientForSlot(Team, SharedCarRole.Pedals, out pedalsOwner);
+            }
+
+            if (m_SteeringClientId.Value != steeringOwner)
+            {
+                m_SteeringClientId.Value = steeringOwner;
+                m_ServerSteering = 0f;
+            }
+
+            if (m_PedalsClientId.Value != pedalsOwner)
+            {
+                m_PedalsClientId.Value = pedalsOwner;
+                m_ServerThrottle = 0f;
+                m_ServerHandbrake = false;
+            }
+
+            m_Car.SetServerNetworkInput(m_ServerSteering, m_ServerThrottle, m_ServerHandbrake);
+        }
+
+        private void TryBindCamera()
+        {
+            var camera = FindFirstObjectByType<CarFollowCamera>();
+            if (camera == null)
+            {
+                return;
+            }
+
+            // B06 keeps one local follow camera. Bind it to the local player's
+            // assigned car when known; otherwise keep/fallback to Team 1.
+            SharedCarRole localRole = LocalRole;
+            bool shouldBind = localRole != SharedCarRole.None || Team == CarTeam.Team1 || camera.Target == null;
+            if (!shouldBind)
+            {
+                return;
+            }
+
+            var smoother = GetComponent<RemoteVehicleSmoother>();
+            camera.SetTarget(smoother != null ? smoother.RenderTransform : transform);
         }
 
         private void SendRoleStatus(ulong clientId, string message)
         {
+            if (NetworkManager == null)
+            {
+                m_RoleStatusMessage = message;
+                return;
+            }
+
             if (clientId == NetworkManager.LocalClientId)
             {
                 m_RoleStatusMessage = message;
